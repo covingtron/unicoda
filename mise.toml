@@ -1,0 +1,13 @@
+# Override .config/mise.toml from https://github.com/biobuddies/measles
+
+[tasks.build]
+run = '''
+#!/usr/bin/env bash
+set -o errexit -o nounset -o pipefail
+rm -rf dist
+uv build
+uv publish --dry-run dist/*
+uv tool run twine check --strict dist/*
+uv tool run --directory dist --from "$PWD"/dist/*.whl python -c 'import unicoda'
+docker build --output=out "$@" .
+'''

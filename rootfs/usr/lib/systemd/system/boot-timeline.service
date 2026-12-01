@@ -1,0 +1,12 @@
+[Unit]
+Description=Plot the boot timeline for the Falling Notes menu
+
+[Service]
+# A simple service counts as started at once, so waiting here does not hold boot unfinished
+ExecStart=/bin/sh -c 'systemctl is-system-running --wait; systemd-analyze plot > /run/kiosk/boot.svg'
+RuntimeDirectory=kiosk
+RuntimeDirectoryPreserve=yes
+Type=simple
+
+[Install]
+WantedBy=multi-user.target
