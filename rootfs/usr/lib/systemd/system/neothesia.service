@@ -1,0 +1,24 @@
+# https://github.com/cage-kiosk/cage/wiki/Starting-Cage-on-boot-with-systemd
+[Unit]
+# dup fallingnotes.service:3
+After=dbus.socket systemd-logind.service systemd-user-sessions.service
+ConditionKernelCommandLine=kiosk.app=neothesia
+Conflicts=getty@tty1.service
+RequiresMountsFor=/srv/stick
+Wants=dbus.socket systemd-logind.service
+
+[Service]
+Environment=WLR_RENDERER_ALLOW_SOFTWARE=1
+ExecStart=/usr/bin/cage -s -- /usr/bin/neothesia
+PAMName=login
+Restart=always
+StandardError=journal
+StandardInput=tty-fail
+StandardOutput=journal
+TTYPath=/dev/tty1
+User=piano
+UtmpIdentifier=tty1
+UtmpMode=user
+
+[Install]
+WantedBy=graphical.target
