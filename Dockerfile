@@ -1,0 +1,52 @@
+# Build a UEFI live USB image: docker build --output=out .
+FROM debian:trixie AS fallingnotes
+ADD https://github.com/christianpasinrey/falling-notes.git#edcfc70906c4abdbfe9d88908544da560602b87b \
+    /srv/fallingnotes
+ADD --checksum=sha256:c86d0937570fb425d981e156ddf919c43dbc45d4e91fd7c8dd0de56723b3ec71 \
+    https://registry.npmjs.org/three/-/three-0.169.0.tgz /tmp/three.tgz
+WORKDIR /srv/fallingnotes
+COPY fallingnotes/*.patch /patches/
+# hadolint ignore=DL3008 # Debian stable mirrors drop superseded versions, so pins break builds
+RUN apt-get update \
+    && apt-get install --no-install-recommends --yes patch \
+    && for patch in /patches/*.patch; do patch --strip=1 < "$patch"; done \
+    && rm --recursive /var/lib/apt/lists/*
+# The stick has no network, so vendor three.js and fall back to local fonts
+RUN mkdir vendor \
+    && tar --directory=vendor --extract --file=/tmp/three.tgz --transform=s/^package/three/ \
+        package/build package/examples/jsm \
+    && sed --in-place \
+        --expression='s#https://cdn.jsdelivr.net/npm/three@0.169.0/#vendor/three/#' \
+        --expression='/fonts.googleapis.com\|fonts.gstatic.com/d' \
+        index.html
+
+FROM debian:trixie AS rootfs
+# hadolint ignore=DL3008 # dup :9
+RUN printf 'path-exclude=/usr/share/%s/*\n' doc locale man > /etc/dpkg/dpkg.cfg.d/excludes \
+    && sed --in-place 's/^Components: main$/Components: main non-free-firmware/' \
+        /etc/apt/sources.list.d/debian.sources \
+    && apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends --yes \
+        cage chromium dbus firmware-amd-graphics firmware-intel-graphics \
+        firmware-nvidia-graphics fonts-dejavu-core libgl1-mesa-dri libpam-systemd \
+        linux-image-amd64 live-boot systemd-sysv udev \
+    && rm --recursive /var/lib/apt/lists/*
+COPY --from=fallingnotes /srv/fallingnotes /srv/fallingnotes
+COPY rootfs/ /
+RUN useradd --create-home --groups=render,video piano \
+    && systemctl enable boot-timeline.service fallingnotes.service \
+    && systemctl set-default graphical.target
+
+FROM debian:trixie AS assemble
+# hadolint ignore=DL3008 # dup :9
+RUN apt-get update \
+    && apt-get install --no-install-recommends --yes \
+        dosfstools fdisk mtools squashfs-tools systemd-boot-efi systemd-ukify \
+    && rm --recursive /var/lib/apt/lists/*
+COPY --from=rootfs / /rootfs
+WORKDIR /build
+COPY assemble.bash /usr/bin/
+RUN assemble.bash
+
+FROM scratch
+COPY --from=assemble /build/disk.img /

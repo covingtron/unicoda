@@ -1,0 +1,56 @@
+concurrency:
+    group: ${{ github.workflow }}-${{ github.ref }}
+    cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+defaults:
+    run:
+        shell: bash --noprofile --norc -o errexit -o nounset -o pipefail -o xtrace {0}
+
+name: image
+
+permissions:
+    contents: read
+
+jobs:
+    image:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+            - uses: jdx/mise-action@v4
+              with:
+                  experimental: true
+                  log_level: error
+            - run: |
+                  sudo apt-get update
+                  sudo apt-get install --no-install-recommends --yes ovmf qemu-system-x86
+                  echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' \
+                      | sudo tee /etc/udev/rules.d/99-kvm.rules
+                  sudo udevadm control --reload-rules
+                  sudo udevadm trigger --name-match=kvm
+            - run: mise set-environment
+            - run: mise build
+            - run: mise test
+            - if: always()
+              run: tail --lines=60 out/serial.log
+            - if: always()
+              uses: actions/upload-artifact@v7
+              with:
+                  name: boot
+                  path: |
+                      out/screenshot.png
+                      out/serial.log
+            - run: zstd --rm -T0 out/disk.img
+            - uses: actions/upload-artifact@v7
+              with:
+                  compression-level: 0
+                  name: disk-image
+                  path: out/disk.img.zst
+
+on: # yamllint disable-line rule:truthy
+    pull_request:
+    push:
+        branches:
+            - main
+    workflow_dispatch:
+
+run-name: Imaging on behalf of ${{ github.actor }}
