@@ -9,5 +9,10 @@ uv build
 uv publish --dry-run dist/*
 uv tool run twine check --strict dist/*
 uv tool run --directory dist --from "$PWD"/dist/*.whl python -c 'import unicoda'
+# crazy-max/ghaction-github-runtime exposes the GitHub Actions cache to buildx
+cache=()
+[[ -z ${ACTIONS_RUNTIME_TOKEN-} ]] \
+    || cache=(--cache-from=type=gha,scope=neothesia --cache-to=type=gha,mode=max,scope=neothesia)
+docker buildx build "${cache[@]}" --output=out neothesia
 docker build --output=out "$@" .
 '''

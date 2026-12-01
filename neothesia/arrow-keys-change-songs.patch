@@ -1,0 +1,149 @@
+diff --git a/neothesia/src/scene/menu_scene/midi_picker.rs b/neothesia/src/scene/menu_scene/midi_picker.rs
+--- a/neothesia/src/scene/menu_scene/midi_picker.rs
++++ b/neothesia/src/scene/menu_scene/midi_picker.rs
+@@ -26,6 +26,14 @@ pub fn open_midi_file(data: &mut UiState, path: PathBuf) -> BoxFuture<MsgFn> {
+     on_async(load_midi_file(path), on_midi_file_loaded)
+ }
+
++pub fn play_midi_file(data: &mut UiState, path: PathBuf) -> BoxFuture<MsgFn> {
++    data.is_loading = true;
++    on_async(load_midi_file(path), |res, data, ctx| {
++        on_midi_file_loaded(res, data, ctx);
++        super::state::play(data, ctx);
++    })
++}
++
+ pub fn is_midi_file(path: &Path) -> bool {
+     path.extension()
+         .and_then(|ext| ext.to_str())
+diff --git a/neothesia/src/scene/menu_scene/mod.rs b/neothesia/src/scene/menu_scene/mod.rs
+--- a/neothesia/src/scene/menu_scene/mod.rs
++++ b/neothesia/src/scene/menu_scene/mod.rs
+@@ -3,7 +3,7 @@ use bytes::Bytes;
+ use state::{Page, UiState};
+
+ mod midi_picker;
+-use midi_picker::{is_midi_file, open_midi_file, open_midi_file_picker};
++use midi_picker::{is_midi_file, open_midi_file, open_midi_file_picker, play_midi_file};
+
+ mod neo_btn;
+ use neo_btn::{neo_btn, neo_btn_icon};
+@@ -380,6 +380,17 @@ impl Scene for MenuScene {
+                 }
+             }
+             Page::Main => {
++                for (key, step) in [(NamedKey::ArrowLeft, -1), (NamedKey::ArrowRight, 1)] {
++                    if event.key_pressed(Key::Named(key))
++                        && let Some(path) = ctx
++                            .config
++                            .last_opened_song()
++                            .and_then(|song| Song::adjacent_path(song, step))
++                    {
++                        self.futures.push(play_midi_file(&mut self.state, path));
++                    }
++                }
++
+                 if event.key_pressed(Key::Named(NamedKey::Tab)) {
+                     self.futures
+                         .push(open_midi_file_picker(&mut self.state, ctx));
+diff --git a/neothesia/src/scene/playing_scene/mod.rs b/neothesia/src/scene/playing_scene/mod.rs
+--- a/neothesia/src/scene/playing_scene/mod.rs
++++ b/neothesia/src/scene/playing_scene/mod.rs
+@@ -314,6 +314,19 @@ impl Scene for PlayingScene {
+                 .ok();
+         }
+
++        for (key, step) in [(NamedKey::ArrowLeft, -1), (NamedKey::ArrowRight, 1)] {
++            if event.key_pressed(Key::Named(key))
++                && let Some(path) = ctx
++                    .config
++                    .last_opened_song()
++                    .and_then(|song| Song::adjacent_path(song, step))
++                && let Ok(midi) = midi_file::MidiFile::new(&path)
++            {
++                ctx.config.set_last_opened_song(Some(path));
++                ctx.proxy.send_event(NeothesiaEvent::Play(Song::new(midi))).ok();
++            }
++        }
++
+         if event.key_released(Key::Named(NamedKey::Space)) {
+             self.player.pause_resume();
+         }
+diff --git a/neothesia/src/scene/playing_scene/rewind_controller.rs b/neothesia/src/scene/playing_scene/rewind_controller.rs
+--- a/neothesia/src/scene/playing_scene/rewind_controller.rs
++++ b/neothesia/src/scene/playing_scene/rewind_controller.rs
+@@ -82,9 +82,6 @@ impl RewindController {
+         player: &mut MidiPlayer,
+     ) {
+         match &event {
+-            WindowEvent::KeyboardInput { .. } => {
+-                self.handle_keyboard_input(player, event);
+-            }
+             WindowEvent::CursorMoved { position, .. } => {
+                 self.handle_cursor_moved(player, &ctx.window_state, position);
+             }
+@@ -92,31 +89,6 @@ impl RewindController {
+         }
+     }
+
+-    fn handle_keyboard_input(&mut self, player: &mut MidiPlayer, event: &WindowEvent) {
+-        use winit::keyboard::{Key, NamedKey};
+-
+-        if event.key_pressed(Key::Named(NamedKey::ArrowLeft)) {
+-            if !self.is_rewinding() {
+-                self.start_keyboard_rewind(player, -100);
+-            }
+-            return;
+-        }
+-
+-        if event.key_pressed(Key::Named(NamedKey::ArrowRight)) {
+-            if !self.is_rewinding() {
+-                self.start_keyboard_rewind(player, 100);
+-            }
+-            return;
+-        }
+-
+-        if self.is_keyboard_rewinding()
+-            && (event.key_released(Key::Named(NamedKey::ArrowLeft))
+-                || event.key_released(Key::Named(NamedKey::ArrowRight)))
+-        {
+-            self.stop_rewind(player);
+-        }
+-    }
+-
+     fn handle_cursor_moved(
+         &mut self,
+         player: &mut MidiPlayer,
+diff --git a/neothesia/src/song.rs b/neothesia/src/song.rs
+--- a/neothesia/src/song.rs
++++ b/neothesia/src/song.rs
+@@ -1,3 +1,5 @@
++use std::path::{Path, PathBuf};
++
+ use midi_file::MidiTrack;
+
+ use crate::context::Context;
+@@ -47,6 +49,23 @@ pub struct Song {
+ }
+
+ impl Song {
++    /// The MIDI file `step` places after `current` in its directory, wrapping around
++    pub fn adjacent_path(current: &Path, step: isize) -> Option<PathBuf> {
++        let mut paths: Vec<PathBuf> = std::fs::read_dir(current.parent()?)
++            .ok()?
++            .filter_map(|entry| Some(entry.ok()?.path()))
++            .filter(|path| {
++                path.extension()
++                    .and_then(|extension| extension.to_str())
++                    .is_some_and(|extension| extension.eq_ignore_ascii_case("mid"))
++            })
++            .collect();
++        paths.sort();
++        let count = paths.len() as isize;
++        let index = paths.iter().position(|path| path == current).unwrap_or(0) as isize;
++        (count > 0).then(|| paths.swap_remove((index + step).rem_euclid(count) as usize))
++    }
++
+     pub fn new(file: midi_file::MidiFile) -> Self {
+         let config = SongConfig::new(&file.tracks);
+         Self { file, config }

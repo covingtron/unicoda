@@ -1,4 +1,6 @@
 *
 !assemble.bash
 !fallingnotes
+!out/neothesia_*.deb
 !rootfs
+!songs
