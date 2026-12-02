@@ -27,18 +27,25 @@ jobs:
                       | sudo tee /etc/udev/rules.d/99-kvm.rules
                   sudo udevadm control --reload-rules
                   sudo udevadm trigger --name-match=kvm
+            # Let mise build cache the Rust build in GitHub Actions
+            - uses: crazy-max/ghaction-github-runtime@v4
+            - uses: docker/setup-buildx-action@v4
             - run: mise set-environment
             - run: mise build
+            - uses: actions/upload-artifact@v7
+              with:
+                  name: neothesia-deb
+                  path: out/*.deb
             - run: mise test
             - if: always()
-              run: tail --lines=60 out/serial.log
+              run: tail --lines=60 out/serial-*.log
             - if: always()
               uses: actions/upload-artifact@v7
               with:
                   name: boot
                   path: |
-                      out/screenshot.png
-                      out/serial.log
+                      out/screenshot-*.png
+                      out/serial-*.log
             - run: zstd --rm -T0 out/disk.img
             - uses: actions/upload-artifact@v7
               with:
