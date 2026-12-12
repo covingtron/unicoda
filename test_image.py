@@ -72,21 +72,24 @@ def test_image_boots_to_kiosk(app: str, tmp_path: Path) -> None:
             '--dump-section',
             f'.cmdline={tmp_path / "cmdline"}',
             '--dump-section',
-            f'.initrd={tmp_path / "initrd"}',
-            '--dump-section',
             f'.linux={tmp_path / "linux"}',
         ])
-    direct_boot = (
-        []
+    serial_options = 'console=ttyS0,115200 console=tty0 printk.devkmsg=on'
+    boot = (
+        [
+            '-smbios',
+            'type=11,value=io.systemd.stub.kernel-cmdline-extra='
+            + serial_options.replace(',', ',,'),
+        ]
         if app == 'fallingnotes'
         else [
             '-append',
             (tmp_path / 'cmdline')
             .read_text()
             .strip('\0\n ')
-            .replace('kiosk.app=fallingnotes', f'kiosk.app={app}'),
-            '-initrd',
-            tmp_path / 'initrd',
+            .replace('kiosk.app=fallingnotes', f'kiosk.app={app}')
+            + ' '
+            + serial_options,
             '-kernel',
             tmp_path / 'linux',
         ]
@@ -94,14 +97,13 @@ def test_image_boots_to_kiosk(app: str, tmp_path: Path) -> None:
     drive = f'file={out / "disk.img"},format=raw,snapshot=on'
     usb = ['-device', 'qemu-xhci', '-device', 'usb-storage,drive=stick']
     monitor = tmp_path / 'monitor.sock'
-    started = f'Started {app}.service'.encode()
     screenshot = out / f'screenshot-{app}.png'
     serial = out / f'serial-{app}.log'
     screenshot.unlink(missing_ok=True)
     serial.unlink(missing_ok=True)
     with Popen([
         'qemu-system-x86_64',
-        *direct_boot,
+        *boot,
         '-accel',
         'tcg' if emulated else 'kvm',
         *(['-cpu', 'max'] if emulated else []),
@@ -110,8 +112,8 @@ def test_image_boots_to_kiosk(app: str, tmp_path: Path) -> None:
         '-display',
         'none',
         '-drive',
-        drive if direct_boot else f'{drive},if=none,id=stick',
-        *([] if direct_boot else usb),
+        drive if app == 'neothesia' else f'{drive},if=none,id=stick',
+        *([] if app == 'neothesia' else usb),
         '-m',
         '4G',
         '-monitor',
@@ -130,7 +132,8 @@ def test_image_boots_to_kiosk(app: str, tmp_path: Path) -> None:
                 sleep(1)
 
         try:
-            wait_for_serial(started)
+            wait_for_serial(f'Started {app}.service'.encode())
+            assert b'VFS: Mounted root (squashfs filesystem) readonly' in serial.read_bytes()
             sleep(20)  # seconds for the app to paint
             assert f'Failed to start {app}.service'.encode() not in serial.read_bytes()
             with socket(AF_UNIX) as client:

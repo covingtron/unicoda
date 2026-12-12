@@ -1,4 +1,5 @@
 [Unit]
+RequiresMountsFor=/srv/stick
 ConditionPathExists=/sys/firmware/efi/efivars
 Description=Add a firmware boot menu entry per kiosk app
 

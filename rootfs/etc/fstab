@@ -1,0 +1,3 @@
+tmpfs /var tmpfs nosuid,nodev,mode=0755 0 0
+tmpfs /tmp tmpfs nosuid,nodev,mode=1777 0 0
+tmpfs /home/piano tmpfs nosuid,nodev,mode=0700,uid=1000,gid=1000 0 0

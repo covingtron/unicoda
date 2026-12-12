@@ -5,3 +5,4 @@
 !out/neothesia_*.deb
 !rootfs
 !songs
+!out/kernel

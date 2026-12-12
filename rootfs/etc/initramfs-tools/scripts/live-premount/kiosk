@@ -1,4 +1,0 @@
-#!/bin/sh
-[ "${1-}" != prereqs ] || exit 0
-read -r seconds _ </proc/uptime
-echo "$seconds live-premount" >>/run/boot-marks
