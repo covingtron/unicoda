@@ -1,5 +1,6 @@
 """Boot out/disk.img from mise build and check each kiosk app reaches the screen."""
 
+from os import environ
 from pathlib import Path
 from shutil import which
 from socket import AF_UNIX, socket
@@ -104,7 +105,11 @@ def test_image_boots_to_kiosk(app: str, tmp_path: Path) -> None:
                     # Right arrow plays the next song on the stick
                     client.sendall(b'sendkey right\n')
                     read_prompt()
-                    wait_for_serial(b'beethoven-fur-elise.mid')
+                    wait_for_serial(
+                        b'02-silent-night.mid'
+                        if environ.get('EDITION') == 'christmas'
+                        else b'beethoven-fur-elise.mid'
+                    )
                 # Ctrl+Alt+F2 should switch to the journal on tty2
                 client.sendall(b'sendkey ctrl-alt-f2\n')
                 read_prompt()
