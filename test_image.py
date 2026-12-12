@@ -20,16 +20,32 @@ def monitor_command(client: socket, message: str = '') -> None:
         received += chunk
 
 
-def capture_app(client: socket, screenshot: Path, *, emulated: bool) -> None:
-    deadline_seconds = monotonic() + (600 if emulated else 0)
-    # Under TCG a full screen of console messages can still be visible after 20 seconds.
-    minimum_bytes = 60_000 if emulated else 20_000
+def wait_for_frame(client: socket, directory: Path, screen: str) -> None:
+    # TCG can spend a minute displaying the heading before any song cards appear.
+    # Look for song titles, the report background or Neothesia's purple stripes below center.
+    color = {'fallingnotes': 'dfe6f2', 'report': '091425', 'neothesia': '4b2273'}[screen]
+    frame = directory / 'frame.ppm'
+    deadline_seconds = monotonic() + 600
     while True:
-        monitor_command(client, f'screendump {screenshot} -f png')
-        if screenshot.stat().st_size > minimum_bytes:
+        monitor_command(client, f'screendump {frame} -f ppm')
+        pixels = frame.read_bytes()
+        region = len(pixels) // (4 if screen == 'neothesia' else 2)
+        if pixels[-region:].count(bytes.fromhex(color)) > 500:
+            sleep(5)  # let the guest finish painting the last rows
             return
-        assert monotonic() < deadline_seconds, 'Kiosk screen stayed blank'
+        assert monotonic() < deadline_seconds, f'Never saw {screen}'
         sleep(5)
+
+
+def capture_report(client: socket, directory: Path, report: Path, *, emulated: bool) -> None:
+    monitor_command(client, 'sendkey tab')
+    sleep(1 if emulated else 0.3)
+    monitor_command(client, 'sendkey ret')
+    if emulated:
+        wait_for_frame(client, directory, 'report')
+    else:
+        sleep(2)
+    monitor_command(client, f'screendump {report} -f png')
 
 
 @mark.parametrize('app', ('fallingnotes', 'neothesia'))
@@ -121,15 +137,14 @@ def test_image_boots_to_kiosk(app: str, tmp_path: Path) -> None:
                 client.connect(str(monitor))
 
                 monitor_command(client)
-                capture_app(client, screenshot, emulated=emulated)
+                if emulated:
+                    wait_for_frame(client, tmp_path, app)
+                monitor_command(client, f'screendump {screenshot} -f png')
+                assert screenshot.stat().st_size > 20_000
                 if app == 'fallingnotes':
                     wait_for_serial(b'Boot report ready')
-                    monitor_command(client, 'sendkey tab')
-                    sleep(1 if emulated else 0.3)
-                    monitor_command(client, 'sendkey ret')
-                    sleep(15 if emulated else 2)
-                    monitor_command(
-                        client, f'screendump {out / "screenshot-boot-report.png"} -f png'
+                    capture_report(
+                        client, tmp_path, out / 'screenshot-boot-report.png', emulated=emulated
                     )
                 else:
                     # Right arrow plays the next song on the stick
