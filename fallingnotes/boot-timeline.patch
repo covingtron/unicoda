@@ -9,7 +9,7 @@ diff --git a/css/style.css b/css/style.css
  #explore-btn,
  #open-midi-btn,
  #playground-btn {
-@@ -194,10 +195,13 @@ html, body {
+@@ -194,10 +195,27 @@ html, body {
    cursor: pointer;
    transition: background 0.3s, color 0.3s, border-color 0.3s;
  }
@@ -18,7 +18,21 @@ diff --git a/css/style.css b/css/style.css
  #open-midi-btn:hover,
  #playground-btn:hover { background: rgba(111, 183, 255, 0.16); color: var(--ink); border-color: rgba(111, 183, 255, 0.6); }
 
-+#boot-dialog { max-height: 100vh; max-width: 100vw; padding: 0; background: #fff; }
++#overlay * { animation: none !important; }
++#boot-dialog {
++  margin: auto;
++  width: 98vw;
++  max-width: 98vw;
++  max-height: 98vh;
++  padding: 1.5vmin;
++  border: 1px solid var(--accent);
++  background: #091425;
++  color: var(--ink);
++  font: max(14px, min(1.5vw, 3vh))/1.3 monospace;
++  white-space: pre-wrap;
++  overflow-wrap: anywhere;
++}
++#boot-dialog::backdrop { background: #04060cee; }
 +
  #overlay.exploring #pieces,
  #overlay.exploring #library-actions,
@@ -30,7 +44,7 @@ diff --git a/index.html b/index.html
        <button id="explore-btn">✦ Mutopia library — 2,100+ pieces</button>
        <button id="open-midi-btn">♬ open your own MIDI file</button>
        <button id="playground-btn">✎ playground — free play, record &amp; share</button>
-+      <button id="boot-btn">⏱ boot timeline</button>
++      <button id="boot-btn">⏱ boot report · F8</button>
      </div>
      <input id="midi-file" type="file" accept=".mid,.midi,audio/midi" multiple hidden />
      <div id="explorer" hidden>
@@ -38,13 +52,13 @@ diff --git a/index.html b/index.html
      }
    </script>
    <script type="module" src="js/main.js"></script>
-+  <dialog id="boot-dialog"><img alt="boot timeline: not plotted until boot finishes" /></dialog>
++  <dialog id="boot-dialog"></dialog>
  </body>
  </html>
 diff --git a/js/library.js b/js/library.js
 --- a/js/library.js
 +++ b/js/library.js
-@@ -36,11 +36,19 @@ export function initLibrary() {
+@@ -36,11 +36,47 @@ export function initLibrary() {
    window.addEventListener('keydown', (e) => {
      const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
      if (!step || overlay.classList.contains('hidden') || !explorer.hidden) return;
@@ -54,11 +68,39 @@ diff --git a/js/library.js b/js/library.js
      cards.at(index < 0 ? Math.min(step, 0) : (index + step) % cards.length).click();
    });
 
-+  // — boot timeline, which boot-timeline.service plots once the stick finishes booting —
 +  const bootDialog = document.getElementById('boot-dialog');
++  let menuTime;
++  requestAnimationFrame(() => requestAnimationFrame(() => {
++    menuTime = performance.timeOrigin + performance.now();
++  }));
++  const report = () => {
++    if (!bootDialog.open) return;
++    const request = new XMLHttpRequest();
++    request.open('GET', 'file:///run/kiosk/report.txt');
++    request.onload = () => {
++      const [clock, ...lines] = request.responseText.trimEnd().split('\n');
++      const [uptime, epoch] = clock.split(' ').map(Number);
++      const navigation = uptime + performance.timeOrigin / 1000 - epoch;
++      const menu = uptime + menuTime / 1000 - epoch;
++      bootDialog.textContent = [
++        `BOOT    Navigation ${navigation.toFixed(2)}s    Menu frame ≈ ${menu.toFixed(2)}s    Esc closes`,
++        ...lines,
++      ].join('\n');
++    };
++    request.onerror = () => {
++      bootDialog.textContent = 'Waiting for boot report…    Esc closes';
++      if (bootDialog.open) setTimeout(report, 1000);
++    };
++    request.send();
++  };
 +  document.getElementById('boot-btn').addEventListener('click', () => {
-+    bootDialog.querySelector('img').src = 'file:///run/kiosk/boot.svg';
 +    bootDialog.showModal();
++    report();
++  });
++  window.addEventListener('keydown', (event) => {
++    if (event.key === 'F8' && !bootDialog.open && !overlay.classList.contains('hidden')) {
++      document.getElementById('boot-btn').click();
++    }
 +  });
 +
    // — Mutopia explorer —

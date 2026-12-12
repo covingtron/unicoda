@@ -15,23 +15,24 @@ RUN apt-get update \
 # The stick has no network, so vendor three.js and fall back to local fonts
 RUN mkdir vendor \
     && tar --directory=vendor --extract --file=/tmp/three.tgz --transform=s/^package/three/ \
-        package/build package/examples/jsm \
+        package/build/three.module.js package/examples/jsm \
     && sed --in-place \
         --expression='s#https://cdn.jsdelivr.net/npm/three@0.169.0/#vendor/three/#' \
         --expression='/fonts.googleapis.com\|fonts.gstatic.com/d' \
         index.html
 
 FROM debian:trixie AS rootfs
+COPY rootfs/etc/initramfs-tools/ /etc/initramfs-tools/
 # hadolint ignore=DL3008 # dup :10
 RUN printf 'path-exclude=/usr/share/%s/*\n' doc locale man > /etc/dpkg/dpkg.cfg.d/excludes \
     && sed --in-place 's/^Components: main$/Components: main non-free-firmware/' \
         /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends --yes \
-        cage chromium dbus efibootmgr firmware-amd-graphics firmware-intel-graphics \
+        cage chromium dbus efibootmgr \
         firmware-nvidia-graphics fonts-dejavu-core libegl1 libgl1-mesa-dri libpam-systemd \
         libvulkan1 libwayland-client0 libxkbcommon0 linux-image-amd64 live-boot \
-        mesa-vulkan-drivers systemd-sysv udev \
+        mesa-vulkan-drivers pciutils systemd-sysv udev \
     && rm --recursive /var/lib/apt/lists/*
 COPY out/neothesia_*.deb /tmp/
 # hadolint ignore=DL3008 # dup :10

@@ -10,6 +10,16 @@ from time import monotonic, sleep
 from pytest import mark, skip
 
 
+def monitor_command(client: socket, message: str = '') -> None:
+    if message:
+        client.sendall(f'{message}\n'.encode())
+    received = b''
+    while b'(qemu)' not in received:
+        chunk = client.recv(4096)
+        assert chunk, 'QEMU monitor closed'
+        received += chunk
+
+
 @mark.parametrize('app', ('fallingnotes', 'neothesia'))
 def test_image_boots_to_kiosk(app: str, tmp_path: Path) -> None:
     """Save the screenshot and serial log beside the image for debugging."""
@@ -52,6 +62,8 @@ def test_image_boots_to_kiosk(app: str, tmp_path: Path) -> None:
             tmp_path / 'linux',
         ]
     )
+    drive = f'file={out / "disk.img"},format=raw,snapshot=on'
+    usb = ['-device', 'qemu-xhci', '-device', 'usb-storage,drive=stick']
     monitor = tmp_path / 'monitor.sock'
     started = f'Started {app}.service'.encode()
     screenshot = out / f'screenshot-{app}.png'
@@ -68,7 +80,8 @@ def test_image_boots_to_kiosk(app: str, tmp_path: Path) -> None:
         '-display',
         'none',
         '-drive',
-        f'file={out / "disk.img"},format=raw,snapshot=on',
+        drive if direct_boot else f'{drive},if=none,id=stick',
+        *([] if direct_boot else usb),
         '-m',
         '4G',
         '-monitor',
@@ -92,30 +105,27 @@ def test_image_boots_to_kiosk(app: str, tmp_path: Path) -> None:
             with socket(AF_UNIX) as client:
                 client.connect(str(monitor))
 
-                def read_prompt() -> None:
-                    """Wait for the human monitor to prompt, on connect and after each command."""
-                    received = b''
-                    while b'(qemu)' not in received:
-                        received += client.recv(4096)
-
-                read_prompt()
-                client.sendall(f'screendump {screenshot} -f png\n'.encode())
-                read_prompt()
-                if app == 'neothesia':
+                monitor_command(client)
+                monitor_command(client, f'screendump {screenshot} -f png')
+                if app == 'fallingnotes':
+                    wait_for_serial(b'Boot report ready')
+                    monitor_command(client, 'sendkey f8')
+                    sleep(2)
+                    monitor_command(
+                        client, f'screendump {out / "screenshot-boot-report.png"} -f png'
+                    )
+                else:
                     # Right arrow plays the next song on the stick
-                    client.sendall(b'sendkey right\n')
-                    read_prompt()
+                    monitor_command(client, 'sendkey right')
                     wait_for_serial(
                         b'02-silent-night.mid'
                         if environ.get('EDITION') == 'christmas'
                         else b'beethoven-fur-elise.mid'
                     )
                 # Ctrl+Alt+F2 should switch to the journal on tty2
-                client.sendall(b'sendkey ctrl-alt-f2\n')
-                read_prompt()
+                monitor_command(client, 'sendkey ctrl-alt-f2')
                 sleep(3)
-                client.sendall(f'screendump {out / f"screenshot-{app}-tty2.png"} -f png\n'.encode())
-                read_prompt()
+                monitor_command(client, f'screendump {out / f"screenshot-{app}-tty2.png"} -f png')
         finally:
             qemu.kill()
     # A black screen compresses to a few kilobytes

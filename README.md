@@ -11,6 +11,11 @@ uv pip install unicoda
 Run `mise build --build-arg EDITION=christmas` to create `out/disk.img` for x86-64 UEFI.
 Plain `mise build` keeps the standard repertoire.
 
+Keep the stick connected until shutdown. The NVIDIA desktop loads files on demand.
+Press F8 in Falling Notes for the boot report, then Esc to return. Menu time estimates the
+first rendered frame with song cards, measured from kernel start. The largest gaps show
+which kernel messages bracket quiet periods. Either message may be unrelated to the delay.
+
 Falling Notes opens with twelve carols. Press → to play O Holy Night, then use ← and → to
 change songs. Neothesia opens the same set from the stick's `songs/` folder.
 
