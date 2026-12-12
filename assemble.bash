@@ -12,8 +12,8 @@ mkfs.vfat -C -F 32 -n PIANOROLL partition.img 65536
 mmd -i partition.img ::EFI ::EFI/BOOT ::EFI/Unicoda ::loader ::loader/entries ::songs
 mcopy -i partition.img /usr/lib/systemd/boot/efi/systemd-bootx64.efi ::EFI/BOOT/BOOTX64.EFI
 mcopy -i partition.img BOOTX64.EFI ::EFI/Unicoda/kiosk.efi
-printf 'default fallingnotes.conf\ntimeout 0\nauto-entries no\n' |
-    mcopy -i partition.img - ::loader/loader.conf
+printf 'default fallingnotes.conf\ntimeout 0\nauto-entries no\n' \
+    | mcopy -i partition.img - ::loader/loader.conf
 for app in fallingnotes neothesia; do
     printf 'title %s\nlinux /EFI/Unicoda/kiosk.efi\noptions %s\n' \
         "$app" "${options/fallingnotes/$app}" | mcopy -i partition.img - "::loader/entries/$app.conf"
