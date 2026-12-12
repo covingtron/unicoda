@@ -22,7 +22,8 @@ export const PIECES = await Promise.all(
         const response = await fetch(`songs/${file}`)
         const piece = buildPieceFromMidi(await response.arrayBuffer(), {
             composer,
-            idSeed: index,
+            idSeed: 4, // Keep the same hand colors across songs.
+            marking: 'beginner piano',
             mood: 'Christmas',
             title,
         })
