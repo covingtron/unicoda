@@ -109,7 +109,9 @@ def test_image_boots_to_kiosk(app: str, tmp_path: Path) -> None:
                 monitor_command(client, f'screendump {screenshot} -f png')
                 if app == 'fallingnotes':
                     wait_for_serial(b'Boot report ready')
-                    monitor_command(client, 'sendkey f8')
+                    monitor_command(client, 'sendkey tab')
+                    sleep(0.3)
+                    monitor_command(client, 'sendkey ret')
                     sleep(2)
                     monitor_command(
                         client, f'screendump {out / "screenshot-boot-report.png"} -f png'
