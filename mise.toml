@@ -16,3 +16,15 @@ cache=()
 docker buildx build "${cache[@]}" --output=out neothesia
 docker build --output=out "$@" .
 '''
+
+[tasks.qemu-tcg]
+description = 'Boot the built image under software emulation without KVM'
+run = '''
+#!/usr/bin/env bash
+set -o errexit -o nounset -o pipefail
+test -s out/disk.img || { echo 'Run mise build first' >&2; exit 1; }
+image=$(docker build --quiet qemu)
+docker run --rm --network=none --env EDITION \
+    --volume="$PWD/out:/test/out" --volume="$PWD/test_image.py:/test/test_image.py:ro" \
+    "$image" "$@"
+'''

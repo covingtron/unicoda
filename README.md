@@ -45,3 +45,11 @@ For each linked score, the original MIDI is at `/Midi/<same basename>.mid`.
 10. [O Little Town of Bethlehem](https://openhymnal.org/Lyrics/O_Little_Town_Of_Bethlehem-St_Louis.html)
 11. [The First Noel](https://openhymnal.org/Lyrics/The_First_Noel-The_First_Noel.html)
 12. [What Child Is This?](https://openhymnal.org/Lyrics/What_Child_Is_This-Greensleeves.html)
+
+### Test the USB image
+
+After building, run `mise test` on a KVM host with QEMU, OVMF and objcopy installed.
+Without KVM, run `mise qemu-tcg` to boot both apps in a Docker container. For the Christmas
+image use `EDITION=christmas mise qemu-tcg`. Append `-- -k fallingnotes` to test just the menu
+and boot report. Screenshots and serial logs go to `out/`. Software emulation can take several
+minutes and its timings depend on the host.
