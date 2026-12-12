@@ -22,7 +22,6 @@ RUN mkdir vendor \
         index.html
 
 FROM debian:trixie AS rootfs
-COPY rootfs/etc/initramfs-tools/ /etc/initramfs-tools/
 # hadolint ignore=DL3008 # dup :10
 RUN printf 'path-exclude=/usr/share/%s/*\n' doc locale man > /etc/dpkg/dpkg.cfg.d/excludes \
     && sed --in-place 's/^Components: main$/Components: main non-free-firmware/' \
@@ -31,7 +30,7 @@ RUN printf 'path-exclude=/usr/share/%s/*\n' doc locale man > /etc/dpkg/dpkg.cfg.
     && DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends --yes \
         cage chromium dbus efibootmgr \
         firmware-nvidia-graphics fonts-dejavu-core libegl1 libgl1-mesa-dri libpam-systemd \
-        libvulkan1 libwayland-client0 libxkbcommon0 linux-image-amd64 live-boot \
+        libvulkan1 libwayland-client0 libxkbcommon0 kmod \
         mesa-vulkan-drivers pciutils systemd-sysv udev \
     && rm --recursive /var/lib/apt/lists/*
 COPY out/neothesia_*.deb /tmp/
@@ -40,6 +39,7 @@ RUN apt-get update \
     && apt-get install --no-install-recommends --yes /tmp/neothesia_*.deb \
     && rm --recursive /tmp/neothesia_*.deb /var/lib/apt/lists/*
 COPY --from=fallingnotes /srv/fallingnotes /srv/fallingnotes
+COPY out/kernel/lib/modules/ /usr/lib/modules/
 COPY rootfs/ /
 
 FROM rootfs AS standard
@@ -56,7 +56,10 @@ RUN sed -i 's/bach-prelude-in-c.mid/01-o-holy-night.mid/' /etc/skel/.config/neot
         /srv/fallingnotes/index.html
 
 FROM ${EDITION} AS kiosk
-RUN useradd --create-home --groups=render,video piano \
+RUN useradd --create-home --uid=1000 --groups=render,video piano \
+    && chown -R piano:piano /etc/skel/.config \
+    && truncate -s 0 /etc/machine-id \
+    && mkdir -p /srv/stick \
     && systemctl enable boot-timeline.service fallingnotes.service kiosk-boot-entries.service \
         neothesia.service \
     && systemctl set-default graphical.target
@@ -67,6 +70,7 @@ RUN apt-get update \
     && apt-get install --no-install-recommends --yes \
         dosfstools fdisk mtools squashfs-tools systemd-boot-efi systemd-ukify \
     && rm --recursive /var/lib/apt/lists/*
+COPY out/kernel/vmlinuz /vmlinuz
 COPY --from=kiosk / /rootfs
 WORKDIR /build
 COPY assemble.bash /usr/bin/
