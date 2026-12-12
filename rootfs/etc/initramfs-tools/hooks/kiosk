@@ -1,8 +1,0 @@
-#!/bin/sh
-[ "${1-}" != prereqs ] || exit 0
-# shellcheck source=/dev/null
-. /usr/share/initramfs-tools/hook-functions
-
-# USB stick on hardware, PIIX disk in the OVMF smoke test
-manual_add_modules xhci_pci ehci_pci ohci_pci uhci_hcd usb_storage uas sd_mod ata_piix
-manual_add_modules usbhid hid_generic atkbd i8042

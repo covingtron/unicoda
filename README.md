@@ -46,6 +46,17 @@ For each linked score, the original MIDI is at `/Midi/<same basename>.mid`.
 11. [The First Noel](https://openhymnal.org/Lyrics/The_First_Noel-The_First_Noel.html)
 12. [What Child Is This?](https://openhymnal.org/Lyrics/What_Child_Is_This-Greensleeves.html)
 
+### Boot options
+
+Use the generic UEFI USB entry and hold Space to show the systemd-boot menu. Press E on
+Falling Notes or Neothesia and append `console=ttyS0,115200 console=tty0 printk.devkmsg=on`
+for one boot with serial logs. Press Enter to boot. The default skips the menu and serial port.
+The unsigned image requires Secure Boot off.
+
+The kernel in `kernel/` mounts the second partition directly by PARTUUID. The system and the
+EFI songs volume stay read-only. Temporary files, application state and the piano user's home
+live in RAM. The GTX 1080 driver loads after mounting root so it can read its firmware.
+
 ### Test the USB image
 
 After building, run `mise test` on a KVM host with QEMU, OVMF and objcopy installed.
