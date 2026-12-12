@@ -15,6 +15,8 @@ const carols = [
     ['12-what-child-is-this.mid', 'What Child Is This?', 'Traditional English'],
 ]
 
+const accents = ['#ff8f98', '#84e5bd', '#ffda85'] // The 2D renderer parses hex pairs.
+
 export const PIECES = await Promise.all(
     carols.map(async ([file, title, composer], index) => {
         const response = await fetch(`songs/${file}`)
@@ -25,6 +27,6 @@ export const PIECES = await Promise.all(
             title,
         })
         if (!piece.notes.length) throw new Error(file)
-        return piece
+        return {...piece, accent: accents[index % accents.length]}
     }),
 )
