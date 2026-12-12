@@ -14,8 +14,18 @@ Plain `mise build` keeps the standard repertoire.
 Falling Notes opens with twelve carols. Press → to play O Holy Night, then use ← and → to
 change songs. Neothesia opens the same set from the stick's `songs/` folder.
 
-The [Open Hymnal Project](https://openhymnal.org/genindex.html) marks these settings as
-public domain. The MIDI files are unchanged apart from their numbered filenames.
+### Beginner piano
+
+Each carol has one verse with its refrain where applicable. The right hand plays the tune
+at or above middle C. The left hand plays one bass note per full bar. Keep your left pinky
+on C below middle C and your thumb on G. Neither hand needs to play chords.
+
+Start with “The First Noel.” In Falling Notes, choose Practice, start the carol, then open
+Voices and choose Right hand. The player supplies the bass. Try Left hand next, then
+play both together. Use ↓ and ↑ to adjust the speed.
+
+The [Open Hymnal Project](https://openhymnal.org/genindex.html) marks the source
+settings for these beginner arrangements as public domain.
 For each linked score, the original MIDI is at `/Midi/<same basename>.mid`.
 
 1. [O Holy Night](https://openhymnal.org/Lyrics/O_Holy_Night-Cantique_de_Noel-Minuit_Chretiens.html)
