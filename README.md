@@ -12,7 +12,8 @@ Run `mise build --build-arg EDITION=christmas` to create `out/disk.img` for x86-
 Plain `mise build` keeps the standard repertoire.
 
 Keep the stick connected until shutdown. The NVIDIA desktop loads files on demand.
-Press F8 in Falling Notes for the boot report, then Esc to return. Menu time estimates the
+From the opening menu, press Tab then Enter for the boot report, or use F8. Press Esc to
+return. Tab twice reaches the offline Mutopia library. Menu time estimates the
 first rendered frame with song cards, measured from kernel start. The largest gaps show
 which kernel messages bracket quiet periods. Either message may be unrelated to the delay.
 
@@ -25,9 +26,8 @@ Each carol has one verse with its refrain where applicable. The right hand plays
 at or above middle C. The left hand plays one bass note per full bar. Keep your left pinky
 on C below middle C and your thumb on G. Neither hand needs to play chords.
 
-Start with “The First Noel.” In Falling Notes, choose Practice, start the carol, then open
-Voices and choose Right hand. The player supplies the bass. Try Left hand next, then
-play both together. Use ↓ and ↑ to adjust the speed.
+Start with “The First Noel.” Falling Notes runs in Listen mode. Use ↓ and ↑ to adjust
+the speed and Space to pause while you follow each hand.
 
 The [Open Hymnal Project](https://openhymnal.org/genindex.html) marks the source
 settings for these beginner arrangements as public domain.
