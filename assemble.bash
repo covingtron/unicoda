@@ -8,7 +8,8 @@ echo '127.0.0.1 localhost pianoroll' >/rootfs/etc/hosts
 mksquashfs /rootfs filesystem.squashfs -comp zstd -e boot -quiet
 # Log to serial for QEMU and to the screen; the last console becomes /dev/console
 kernel_parameters=(
-    boot=live 'console=ttyS0,115200' console=tty0 kiosk.app=fallingnotes printk.devkmsg=on toram
+    boot=live 'console=ttyS0,115200' console=tty0 kiosk.app=fallingnotes printk.devkmsg=on
+    live-media=/dev/disk/by-label/PIANOROLL
 )
 ukify build \
     --cmdline="${kernel_parameters[*]}" \

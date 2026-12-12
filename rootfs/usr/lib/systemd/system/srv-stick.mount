@@ -1,4 +1,4 @@
-# The USB stick: songs/ and boot files, read-only since the system runs from RAM
+# Neothesia reads songs from the same volume that backs the live root
 [Mount]
 Options=ro
 Type=vfat
