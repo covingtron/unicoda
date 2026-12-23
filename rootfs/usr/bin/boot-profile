@@ -33,12 +33,11 @@ echo 'Seconds since kernel start'
 kernel=$(dmesg --kernel --time-format=raw)
 userspace=$(systemctl show --property=UserspaceTimestampMonotonic --value)
 {
-    awk '/Run \/init as init process|Attached SCSI (removable )?disk|nouveau.*NVIDIA/ {
+    awk '/Run .* as init process|VFS: Mounted root|Attached SCSI (removable )?disk|nouveau.*NVIDIA/ {
         sub(/^\[ */, "")
         sub(/]/, "")
         print substr($0, 1, 86)
     }' <<<"$kernel"
-    cat /run/boot-marks
     echo "$userspace" | awk '$1 {printf "%.3f  systemd\n", $1/1e6}'
     systemctl show fallingnotes.service --property=ExecMainStartTimestampMonotonic --value |
         awk '$1 {printf "%.3f  Cage started\n", $1/1e6}'

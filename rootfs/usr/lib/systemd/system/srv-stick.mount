@@ -1,4 +1,4 @@
-# Neothesia reads songs from the same volume that backs the live root
+# Songs and boot options live on the EFI partition
 [Mount]
 Options=ro
 Type=vfat

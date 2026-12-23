@@ -1,28 +1,29 @@
 #!/bin/bash
-# Turn /rootfs into a single-partition UEFI disk image in the current directory
 set -o errexit -o nounset -o pipefail -o xtrace
 
-# Docker bind mounts /etc/hostname and /etc/hosts during RUN, so write them here
 echo pianoroll >/rootfs/etc/hostname
 echo '127.0.0.1 localhost pianoroll' >/rootfs/etc/hosts
 mksquashfs /rootfs filesystem.squashfs -comp zstd -e boot -quiet
-# Log to serial for QEMU and to the screen; the last console becomes /dev/console
-kernel_parameters=(
-    boot=live 'console=ttyS0,115200' console=tty0 kiosk.app=fallingnotes printk.devkmsg=on
-    live-media=/dev/disk/by-label/PIANOROLL
-)
-ukify build \
-    --cmdline="${kernel_parameters[*]}" \
-    --initrd="$(echo /rootfs/boot/initrd.img-*)" \
-    --linux="$(echo /rootfs/boot/vmlinuz-*)" \
-    --output=BOOTX64.EFI
-size_mebibytes=$(($(du --block-size=1M --total BOOTX64.EFI filesystem.squashfs \
-    | tail -n1 | cut -f1) + 64))
-mkfs.vfat -C -F 32 -n PIANOROLL partition.img $((size_mebibytes << 10))
-mmd -i partition.img ::EFI ::EFI/BOOT ::live ::songs
-mcopy -i partition.img BOOTX64.EFI ::EFI/BOOT/
-mcopy -i partition.img filesystem.squashfs ::live/
+root_uuid=$(</proc/sys/kernel/random/uuid)
+options="root=PARTUUID=$root_uuid rootfstype=squashfs rootwait ro kiosk.app=fallingnotes"
+ukify build --cmdline="$options" --linux=/vmlinuz --output=BOOTX64.EFI
+
+mkfs.vfat -C -F 32 -n PIANOROLL partition.img 65536
+mmd -i partition.img ::EFI ::EFI/BOOT ::EFI/Unicoda ::loader ::loader/entries ::songs
+mcopy -i partition.img /usr/lib/systemd/boot/efi/systemd-bootx64.efi ::EFI/BOOT/BOOTX64.EFI
+mcopy -i partition.img BOOTX64.EFI ::EFI/Unicoda/kiosk.efi
+printf 'default fallingnotes.conf\ntimeout 0\nauto-entries no\n' \
+    | mcopy -i partition.img - ::loader/loader.conf
+for app in fallingnotes neothesia; do
+    printf 'title %s\nlinux /EFI/Unicoda/kiosk.efi\noptions %s\n' \
+        "$app" "${options/fallingnotes/$app}" | mcopy -i partition.img - "::loader/entries/$app.conf"
+done
 mcopy -i partition.img /rootfs/srv/fallingnotes/songs/*.mid ::songs/
-truncate --size=$((size_mebibytes + 2))M disk.img
-echo "start=1MiB, size=${size_mebibytes}MiB, type=U" | sfdisk --label=gpt disk.img
+root_mib=$(du --apparent-size --block-size=1M filesystem.squashfs | cut -f1)
+truncate --size=$((root_mib + 66))M disk.img
+sfdisk --label=gpt disk.img <<PARTITIONS
+start=1MiB, size=64MiB, type=U
+start=65MiB, size=${root_mib}MiB, type=L, uuid=$root_uuid
+PARTITIONS
 dd bs=1M conv=notrunc if=partition.img of=disk.img seek=1
+dd bs=1M conv=notrunc if=filesystem.squashfs of=disk.img seek=65

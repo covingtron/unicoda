@@ -14,6 +14,7 @@ cache=()
 [[ -z ${ACTIONS_RUNTIME_TOKEN-} ]] \
     || cache=(--cache-from=type=gha,scope=neothesia --cache-to=type=gha,mode=max,scope=neothesia)
 docker buildx build "${cache[@]}" --output=out neothesia
+docker buildx build "${cache[@]//scope=neothesia/scope=kernel}" --output=out/kernel kernel
 docker build --output=out "$@" .
 '''
 
