@@ -1,0 +1,66 @@
+diff --git a/css/style.css b/css/style.css
+--- a/css/style.css
++++ b/css/style.css
+@@ -179,6 +179,7 @@ html, body {
+   margin-top: 1.5rem;
+   animation: rise 1.1s 0.55s ease both;
+ }
++#boot-btn,
+ #explore-btn,
+ #open-midi-btn,
+ #playground-btn {
+@@ -194,10 +195,13 @@ html, body {
+   cursor: pointer;
+   transition: background 0.3s, color 0.3s, border-color 0.3s;
+ }
++#boot-btn:hover,
+ #explore-btn:hover,
+ #open-midi-btn:hover,
+ #playground-btn:hover { background: rgba(111, 183, 255, 0.16); color: var(--ink); border-color: rgba(111, 183, 255, 0.6); }
+
++#boot-dialog { max-height: 100vh; max-width: 100vw; padding: 0; background: #fff; }
++
+ #overlay.exploring #pieces,
+ #overlay.exploring #library-actions,
+ #overlay.exploring #modes,
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -39,6 +39,7 @@
+       <button id="explore-btn">✦ Mutopia library — 2,100+ pieces</button>
+       <button id="open-midi-btn">♬ open your own MIDI file</button>
+       <button id="playground-btn">✎ playground — free play, record &amp; share</button>
++      <button id="boot-btn">⏱ boot timeline</button>
+     </div>
+     <input id="midi-file" type="file" accept=".mid,.midi,audio/midi" multiple hidden />
+     <div id="explorer" hidden>
+@@ -161,5 +162,6 @@
+     }
+   </script>
+   <script type="module" src="js/main.js"></script>
++  <dialog id="boot-dialog"><img alt="boot timeline: not plotted until boot finishes" /></dialog>
+ </body>
+ </html>
+diff --git a/js/library.js b/js/library.js
+--- a/js/library.js
++++ b/js/library.js
+@@ -36,11 +36,19 @@ export function initLibrary() {
+   window.addEventListener('keydown', (e) => {
+     const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+     if (!step || overlay.classList.contains('hidden') || !explorer.hidden) return;
++    if (document.getElementById('boot-dialog').open) return;
+     const cards = [...piecesEl.children];
+     const index = cards.indexOf(document.activeElement);
+     cards.at(index < 0 ? Math.min(step, 0) : (index + step) % cards.length).click();
+   });
+
++  // — boot timeline, which boot-timeline.service plots once the stick finishes booting —
++  const bootDialog = document.getElementById('boot-dialog');
++  document.getElementById('boot-btn').addEventListener('click', () => {
++    bootDialog.querySelector('img').src = 'file:///run/kiosk/boot.svg';
++    bootDialog.showModal();
++  });
++
+   // — Mutopia explorer —
+   document.getElementById('explore-btn').addEventListener('click', async () => {
+     overlay.classList.add('exploring');

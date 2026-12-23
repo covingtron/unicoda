@@ -1,0 +1,26 @@
+# https://github.com/cage-kiosk/cage/wiki/Starting-Cage-on-boot-with-systemd
+[Unit]
+# Like cage's example, wait for logind to register the PAM session that takes the seat
+After=dbus.socket systemd-logind.service systemd-user-sessions.service
+ConditionKernelCommandLine=kiosk.app=fallingnotes
+Conflicts=getty@tty1.service
+Wants=dbus.socket systemd-logind.service
+
+[Service]
+Environment=WLR_RENDERER_ALLOW_SOFTWARE=1
+# Falling Notes loads ES modules and JSON, which file:// pages may not fetch by default
+ExecStart=/usr/bin/cage -s -- /usr/bin/chromium --allow-file-access-from-files --kiosk \
+    --no-default-browser-check --no-first-run --noerrdialogs --ozone-platform=wayland \
+    file:///srv/fallingnotes/index.html
+PAMName=login
+Restart=always
+StandardError=journal
+StandardInput=tty-fail
+StandardOutput=journal
+TTYPath=/dev/tty1
+User=piano
+UtmpIdentifier=tty1
+UtmpMode=user
+
+[Install]
+WantedBy=graphical.target
