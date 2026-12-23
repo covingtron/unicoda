@@ -1,0 +1,18 @@
+#!/bin/bash
+# Append Falling Notes and Neothesia to the firmware boot order once; both load the same
+# BOOTX64.EFI, but each passes its own kernel command line
+set -o errexit -o nounset -o pipefail -o xtrace
+
+partition=$(readlink --canonicalize /dev/disk/by-label/PIANOROLL)
+disk=/dev/$(lsblk --noheadings --output=PKNAME "$partition")
+number=$(<"/sys/class/block/${partition##*/}/partition")
+order=$(efibootmgr | sed --quiet 's/^BootOrder: //p')
+for app in 'Falling Notes=fallingnotes' 'Neothesia=neothesia'; do
+    label=${app%=*}
+    efibootmgr | grep --quiet --line-regexp "Boot[0-9A-F]\{4\}\*\? $label\b.*" && continue
+    efibootmgr "$(sed "s/kiosk\.app=[^ ]*/kiosk.app=${app#*=}/" /proc/cmdline)" --create-only \
+        --unicode --disk="$disk" --label="$label" --loader='\EFI\BOOT\BOOTX64.EFI' --part="$number"
+done
+created=$(efibootmgr | sed --quiet 's/^Boot\([0-9A-F]\{4\}\)\*\? \(Falling Notes\|Neothesia\)\b.*/\1/p')
+missing=$(comm -13 <(tr , '\n' <<<"$order" | sort) <(sort <<<"$created") | paste --delimiters=, --serial)
+[[ -z $missing ]] || efibootmgr --bootorder="${order:+$order,}$missing"

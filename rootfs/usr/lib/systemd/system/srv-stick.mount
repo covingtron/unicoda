@@ -1,0 +1,6 @@
+# The USB stick: songs/ and boot files, read-only since the system runs from RAM
+[Mount]
+Options=ro
+Type=vfat
+What=/dev/disk/by-label/PIANOROLL
+Where=/srv/stick

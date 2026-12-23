@@ -27,14 +27,21 @@ RUN printf 'path-exclude=/usr/share/%s/*\n' doc locale man > /etc/dpkg/dpkg.cfg.
         /etc/apt/sources.list.d/debian.sources \
     && apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends --yes \
-        cage chromium dbus firmware-amd-graphics firmware-intel-graphics \
-        firmware-nvidia-graphics fonts-dejavu-core libgl1-mesa-dri libpam-systemd \
-        linux-image-amd64 live-boot systemd-sysv udev \
+        cage chromium dbus efibootmgr firmware-amd-graphics firmware-intel-graphics \
+        firmware-nvidia-graphics fonts-dejavu-core libegl1 libgl1-mesa-dri libpam-systemd \
+        libvulkan1 libwayland-client0 libxkbcommon0 linux-image-amd64 live-boot \
+        mesa-vulkan-drivers systemd-sysv udev \
     && rm --recursive /var/lib/apt/lists/*
+COPY out/neothesia_*.deb /tmp/
+# hadolint ignore=DL3008 # dup :9
+RUN apt-get update \
+    && apt-get install --no-install-recommends --yes /tmp/neothesia_*.deb \
+    && rm --recursive /tmp/neothesia_*.deb /var/lib/apt/lists/*
 COPY --from=fallingnotes /srv/fallingnotes /srv/fallingnotes
 COPY rootfs/ /
 RUN useradd --create-home --groups=render,video piano \
-    && systemctl enable boot-timeline.service fallingnotes.service \
+    && systemctl enable boot-timeline.service fallingnotes.service kiosk-boot-entries.service \
+        neothesia.service \
     && systemctl set-default graphical.target
 
 FROM debian:trixie AS assemble
@@ -44,9 +51,10 @@ RUN apt-get update \
         dosfstools fdisk mtools squashfs-tools systemd-boot-efi systemd-ukify \
     && rm --recursive /var/lib/apt/lists/*
 COPY --from=rootfs / /rootfs
+COPY songs /songs
 WORKDIR /build
 COPY assemble.bash /usr/bin/
 RUN assemble.bash
 
 FROM scratch
-COPY --from=assemble /build/disk.img /
+COPY --from=assemble /build/BOOTX64.EFI /build/disk.img /

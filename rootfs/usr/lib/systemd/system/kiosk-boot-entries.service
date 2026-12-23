@@ -1,0 +1,10 @@
+[Unit]
+ConditionPathExists=/sys/firmware/efi/efivars
+Description=Add a firmware boot menu entry per kiosk app
+
+[Service]
+ExecStart=/usr/bin/kiosk-boot-entries
+Type=oneshot
+
+[Install]
+WantedBy=multi-user.target
