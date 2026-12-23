@@ -1,23 +1,26 @@
 {# prettier-ignore-start #}
 <style>{% include 'music.j2.css' %}</style>
 {# prettier-ignore-end #}
-<figure class="unicoda">
+<figure class="unicoda" data-meter="{{ headers['M'] }}">
     <figcaption>{{ headers.get('T', 'Music') }}</figcaption>
     {% for measure in measures %}
         {% set positions = measure.notes | columns %}
         <div class="measure">
             <div>
                 {% if loop.first %}
-                    {# musical symbol g clef #}
-                    <span data-pos="G-{{ accidentals | length + 2 }}">𝄞</span>
-                    {% for pitch, glyph in accidentals %}
-                        <span data-pos="{{ pitch }}-{{ loop.revindex + 1 }}">{{ glyph }}</span>
+                    {# musical symbol f clef or g clef #}
+                    <span
+                        data-pos="{{ 'd' if clef == 'bass' else 'G' }}-{{ accidentals | length + 2 }}"
+                        >{{ '𝄢' if clef == 'bass' else '𝄞' }}</span
+                    >
+                    {% for row, sign in accidentals %}
+                        <span data-pos="{{ row }}-{{ loop.revindex + 1 }}">{{ sign }}</span>
                     {% endfor %}
-                    <span data-pos="c-1">4</span>
+                    <span data-pos="c-1">{{ headers['M'][0] }}</span>
                     <span data-pos="a-1">4</span>
                 {% endif %}
                 {% for note in measure.notes %}
-                    <span data-pos="{{ note.pitch }}{{ '%02d' | format(positions[loop.index0]) }}"
+                    <span data-pos="{{ note.row }}{{ '%02d' | format(positions[loop.index0]) }}"
                         >{{ note.duration | glyph }}</span
                     >
                 {% endfor %}
