@@ -1,0 +1,197 @@
+diff --git a/js/catalog.js b/js/catalog.js
+--- a/js/catalog.js
++++ b/js/catalog.js
+@@ -127,7 +127,7 @@ const seedFrom = (name) => [...name].reduce((a, c) => a + c.charCodeAt(0), 0);
+ /** Turn any Standard MIDI File into a playable piece — catalog entries and
+  *  user-supplied local files alike. Nothing ever leaves the browser. */
+ export function buildPieceFromMidi(buf, { id, idSeed = 0, title = 'untitled', composer = '', mood = 'midi', marking = '', instruments = '' } = {}) {
+-  const { notes, duration, tracks, beats, beatsPerBar } = parseMidi(buf);
++  const { notes, duration, tracks, beats, beatsPerBar, fifths } = parseMidi(buf);
+
+   // voice each track; first two note-bearing tracks get the R/L color pair
+   const noteTracks = tracks.map((t, i) => ({ ...t, i })).filter((t) => t.noteCount > 0);
+@@ -173,6 +173,7 @@ export function buildPieceFromMidi(buf, { id, idSeed = 0, title = 'untitled', co
+     totalBeats: duration,
+     beatTimes: beats, // real quarter notes in seconds (= beat units at bpm 60)
+     beatsPerBar,
++    fifths,
+   };
+ }
+
+diff --git a/js/keyboard.js b/js/keyboard.js
+--- a/js/keyboard.js
++++ b/js/keyboard.js
+@@ -8,6 +8,15 @@ const BLACK_IN_OCTAVE = new Set([1, 3, 6, 8, 10]); // C#, D#, F#, G#, A#
+
+ export const isBlack = (midi) => BLACK_IN_OCTAVE.has(midi % 12);
+
++const LETTERS = ['C', 'C♯', 'D', 'D♯', 'E', 'F', 'F♯', 'G', 'G♯', 'A', 'A♯', 'B'];
++
++/** Spell black keys for a key signature: B♭ but G♯ in F major (-1 fifths), D♯ in E minor (1). */
++export function noteLetter(midi, fifths = 0) {
++  const pitch = midi % 12;
++  const flat = isBlack(midi) && (pitch * 7) % 12 > fifths + 9; // F♯ is 6 fifths above C, A♯ 10
++  return flat ? `${LETTERS[pitch + 1]}♭` : LETTERS[pitch];
++}
++
+ export function buildLayout(width) {
+   let whiteCount = 0;
+   for (let m = FIRST_MIDI; m <= LAST_MIDI; m++) if (!isBlack(m)) whiteCount++;
+diff --git a/js/midi.js b/js/midi.js
+--- a/js/midi.js
++++ b/js/midi.js
+@@ -25,6 +25,7 @@ export function parseMidi(arrayBuffer) {
+   const tracks = [];
+   const tempoEvents = [{ tick: 0, usPerQ: 500000 }];
+   let timeSig = 0;
++  let fifths; // key signature: sharps, or negative flats
+   for (let t = 0; t < ntrks; t++) {
+     if (ascii(pos, 4) !== 'MTrk') throw new Error('bad track chunk');
+     pos += 4;
+@@ -48,6 +49,7 @@ export function parseMidi(arrayBuffer) {
+         const mtype = read8(), mlen = readVarLen();
+         if (mtype === 0x51) tempoEvents.push({ tick, usPerQ: (bytes[pos] << 16) | (bytes[pos + 1] << 8) | bytes[pos + 2] });
+         else if (mtype === 0x58 && !timeSig) timeSig = bytes[pos]; // numerator: beats per bar
++        else if (mtype === 0x59) fifths ??= new Int8Array(arrayBuffer, pos, 1)[0];
+         else if ((mtype === 0x03 || mtype === 0x04) && !meta.name) meta.name = ascii(pos, mlen);
+         pos += mlen;
+       } else if (status === 0xf0 || status === 0xf7) pos += readVarLen();
+@@ -113,6 +115,7 @@ export function parseMidi(arrayBuffer) {
+     duration,
+     beats,
+     beatsPerBar: timeSig || 4,
++    fifths,
+     tracks: tracks.map((t) => ({ name: t.name, program: t.program, noteCount: t.events.filter((e) => e.on).length })),
+   };
+ }
+diff --git a/js/pieces/clairdelune.js b/js/pieces/clairdelune.js
+--- a/js/pieces/clairdelune.js
++++ b/js/pieces/clairdelune.js
+@@ -13,6 +13,7 @@ export const clairdelune = {
+     L: { core: '#e4d6f4', body: '#9a6fd4', glow: 'rgba(168, 122, 232, 0.5)' },
+   },
+   accent: '#c4d0ff',
++  fifths: -5,
+   notes: NOTES,
+   totalBeats: TOTAL_BEATS,
+ };
+diff --git a/js/pieces/gnossienne.js b/js/pieces/gnossienne.js
+--- a/js/pieces/gnossienne.js
++++ b/js/pieces/gnossienne.js
+@@ -13,6 +13,7 @@ export const gnossienne = {
+     L: { core: '#d6c2e8', body: '#7e5fa8', glow: 'rgba(146, 116, 190, 0.5)' },
+   },
+   accent: '#f09c60',
++  fifths: -4,
+   notes: NOTES,
+   totalBeats: TOTAL_BEATS,
+ };
+diff --git a/js/pieces/gymnopedie.js b/js/pieces/gymnopedie.js
+--- a/js/pieces/gymnopedie.js
++++ b/js/pieces/gymnopedie.js
+@@ -13,6 +13,7 @@ export const gymnopedie = {
+     L: { core: '#c2f5dd', body: '#2ec98e', glow: 'rgba(69, 220, 162, 0.5)' },
+   },
+   accent: '#6fb7ff',
++  fifths: 2,
+   notes: NOTES,
+   totalBeats: TOTAL_BEATS,
+ };
+diff --git a/js/pieces/moonlight.js b/js/pieces/moonlight.js
+--- a/js/pieces/moonlight.js
++++ b/js/pieces/moonlight.js
+@@ -13,6 +13,7 @@ export const moonlight = {
+     L: { core: '#cfd8e8', body: '#54688f', glow: 'rgba(110, 132, 175, 0.5)' },
+   },
+   accent: '#8da2f0',
++  fifths: 4,
+   notes: NOTES,
+   totalBeats: TOTAL_BEATS,
+ };
+diff --git a/js/pieces/nocturne.js b/js/pieces/nocturne.js
+--- a/js/pieces/nocturne.js
++++ b/js/pieces/nocturne.js
+@@ -13,6 +13,7 @@ export const nocturne = {
+     L: { core: '#c8e0d8', body: '#4f9c84', glow: 'rgba(95, 170, 145, 0.5)' },
+   },
+   accent: '#f0d06e',
++  fifths: -3,
+   notes: NOTES,
+   totalBeats: TOTAL_BEATS,
+ };
+diff --git a/js/playmode.js b/js/playmode.js
+--- a/js/playmode.js
++++ b/js/playmode.js
+@@ -5,6 +5,7 @@ import { NoteInput } from './input.js';
+ import { Judge } from './judge.js';
+ import { noteVoice } from './sequencer.js';
+ import { app, isPlaying, noteName } from './app.js';
++import { noteLetter } from './keyboard.js';
+
+ export const input = new NoteInput();
+ export const liveInput = new Map(); // midi -> {vel}, shared with the visualizer
+@@ -73,7 +74,11 @@ function updateInputStatus() {
+
+ export function refreshKeyLabels() {
+   const live = app.mode !== 'listen' || app.piece?.playground;
+-  app.viz.setKeyLabels(live && isPlaying() && input.source === 'keyboard' ? input.labelMap() : null);
++  const letters = () =>
++    new Map([...app.viz.layout.keys.keys()].map((midi) => [midi, noteLetter(midi, app.piece?.fifths)]));
++  app.viz.setKeyLabels(
++    !isPlaying() ? null : live && input.source === 'keyboard' ? input.labelMap() : letters()
++  );
+ }
+
+ /** Per piece start, once app.seq exists: build (or drop) the judging round. */
+diff --git a/js/visualizer2d.js b/js/visualizer2d.js
+--- a/js/visualizer2d.js
++++ b/js/visualizer2d.js
+@@ -3,7 +3,7 @@
+ // sound. Starfield + nebula sky, depth fog, a receding time-grid, and soft
+ // impact light keep the music visible and alive.
+
+-import { buildLayout } from './keyboard.js';
++import { buildLayout, noteLetter } from './keyboard.js';
+
+ const FALL_S = 5; // seconds a note travels from the horizon to the keys
+ const DEPTH = 0.55; // perspective rate: s = 1 / (1 + z * DEPTH)
+@@ -35,6 +35,7 @@ export class Visualizer {
+     const spb = 60 / piece.bpm;
+     this.colors = piece.colors;
+     this.accent = piece.accent;
++    this.fifths = piece.fifths;
+     this.notes = piece.notes.map(([midi, startBeat, durBeats, hand, vel]) => ({
+       midi,
+       start: startBeat * spb,
+@@ -191,6 +192,15 @@ export class Visualizer {
+       ctx.fillStyle = sounding ? 'rgba(255,255,255,0.85)' : 'rgba(255,255,255,0.35)';
+       ctx.fillRect(f0.x, f0.y - 2, f1.x - f0.x, 2);
+     }
++    const size = Math.max(this.layout.whiteW * 0.6 * f0.s, 8);
++    ctx.shadowBlur = 0;
++    ctx.font = `700 ${size}px system-ui, sans-serif`;
++    ctx.textAlign = 'center';
++    ctx.lineWidth = size / 4;
++    ctx.strokeStyle = '#070b16';
++    ctx.fillStyle = '#eaf2ff';
++    ctx.strokeText(noteLetter(n.midi, this.fifths), (f0.x + f1.x) / 2, f0.y - 8);
++    ctx.fillText(noteLetter(n.midi, this.fifths), (f0.x + f1.x) / 2, f0.y - 8);
+     ctx.restore();
+   }
+
+@@ -232,11 +242,12 @@ export class Visualizer {
+       ctx.lineTo(q.x, q.y);
+       ctx.stroke();
+     }
+-    // lane edges converging on the vanishing point
+-    for (const xe of [0, w]) {
++    // white key edges converging on the vanishing point, brighter at each C
++    const edges = [...this.layout.keys].filter(([, k]) => !k.black).map(([midi, k]) => [k.x, midi % 12 === 0]);
++    for (const [xe, bright] of [...edges, [w, true]]) {
+       const near = this.#project(xe, 0);
+       const far = this.#project(xe, FALL_S * 2);
+-      ctx.globalAlpha = 0.07;
++      ctx.globalAlpha = bright ? 0.5 : 0.25;
+       ctx.beginPath();
+       ctx.moveTo(near.x, near.y);
+       ctx.lineTo(far.x, far.y);

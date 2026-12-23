@@ -14,8 +14,10 @@ Plain `mise build` keeps the standard repertoire.
 Keep the stick connected until shutdown. The NVIDIA desktop loads files on demand.
 From the opening menu, press Tab then Enter for the boot report, or use F8. Press Esc to
 return. Tab twice reaches the offline Mutopia library. Menu time estimates the
-first rendered frame with song cards, measured from kernel start. The largest gaps show
-which kernel messages bracket quiet periods. Either message may be unrelated to the delay.
+first rendered frame with song cards, measured from kernel start. The report
+merges journal messages, process starts and stick reads into one timeline, then keeps the
+longest waits. A busy stick suggests slow reads; an idle one suggests slow software. It
+appears once the menu stops reading. The events around a wait may be unrelated to its cause.
 
 Falling Notes opens with twelve carols. Press → to play O Holy Night, then use ← and → to
 change songs. Neothesia opens the same set from the stick's `songs/` folder.
@@ -28,6 +30,8 @@ on C below middle C and your thumb on G. Neither hand needs to play chords.
 
 Start with “The First Noel.” Falling Notes runs in Listen mode. Use ↓ and ↑ to adjust
 the speed and Space to pause while you follow each hand.
+Letters name each note and piano key. Lines trace every white key toward the horizon,
+brighter at each C.
 
 The [Open Hymnal Project](https://openhymnal.org/genindex.html) marks the source
 settings for these beginner arrangements as public domain.

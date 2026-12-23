@@ -22,8 +22,14 @@ def monitor_command(client: socket, message: str = '') -> None:
 
 def wait_for_frame(client: socket, directory: Path, screen: str) -> None:
     # TCG can spend a minute displaying the heading before any song cards appear.
-    # Look for song titles, the report background or Neothesia's purple stripes below center.
-    color = {'fallingnotes': 'dfe6f2', 'report': '091425', 'neothesia': '4b2273'}[screen]
+    # Look for song titles, the report background, white key letters or Neothesia's purple
+    # stripes below center.
+    color = {
+        'fallingnotes': 'dfe6f2',
+        'neothesia': '4b2273',
+        'playing': '39414f',
+        'report': '091425',
+    }[screen]
     frame = directory / 'frame.ppm'
     deadline_seconds = monotonic() + 600
     while True:
@@ -37,7 +43,7 @@ def wait_for_frame(client: socket, directory: Path, screen: str) -> None:
         sleep(5)
 
 
-def capture_report(client: socket, directory: Path, report: Path, *, emulated: bool) -> None:
+def capture_report_and_song(client: socket, directory: Path, out: Path, *, emulated: bool) -> None:
     monitor_command(client, 'sendkey tab')
     sleep(1 if emulated else 0.3)
     monitor_command(client, 'sendkey ret')
@@ -45,7 +51,12 @@ def capture_report(client: socket, directory: Path, report: Path, *, emulated: b
         wait_for_frame(client, directory, 'report')
     else:
         sleep(2)
-    monitor_command(client, f'screendump {report} -f png')
+    monitor_command(client, f'screendump {out / "screenshot-boot-report.png"} -f png')
+    monitor_command(client, 'sendkey esc')
+    sleep(10 if emulated else 1)
+    monitor_command(client, 'sendkey right')
+    wait_for_frame(client, directory, 'playing')
+    monitor_command(client, f'screendump {out / "screenshot-playing.png"} -f png')
 
 
 @mark.parametrize('app', ('fallingnotes', 'neothesia'))
@@ -146,9 +157,7 @@ def test_image_boots_to_kiosk(app: str, tmp_path: Path) -> None:
                 assert screenshot.stat().st_size > 20_000
                 if app == 'fallingnotes':
                     wait_for_serial(b'Boot report ready')
-                    capture_report(
-                        client, tmp_path, out / 'screenshot-boot-report.png', emulated=emulated
-                    )
+                    capture_report_and_song(client, tmp_path, out, emulated=emulated)
                 else:
                     # Right arrow plays the next song on the stick
                     monitor_command(client, 'sendkey right')
