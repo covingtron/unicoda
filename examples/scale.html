@@ -10,6 +10,7 @@
         --staff-top: 2rem;
         --top-line: calc(var(--staff-top) + 0.036rem);
         --slot: 0.75rem;
+        --slots: 16;
         --staff-step: calc(var(--staff-size) * 0.122);
         --note-size: calc(var(--staff-step) * 4);
         margin: 1.5rem 0;
@@ -19,6 +20,10 @@
         gap: 0.5rem 0;
         overflow-x: auto;
         width: auto;
+    }
+
+    figure.unicoda[data-meter='3/4'] {
+        --slots: 12;
     }
 
     .unicoda > :is(figcaption, details) {
@@ -31,7 +36,7 @@
 
     .unicoda .measure {
         --prefix: 0.75rem;
-        --width: calc(var(--prefix) + 16 * var(--slot));
+        --width: calc(var(--prefix) + var(--slots) * var(--slot));
         --stretch: calc(var(--width) / var(--staff-size));
         flex: 0 0 var(--width);
         padding-bottom: 0.5rem;
@@ -41,8 +46,15 @@
 
     .unicoda .measure:first-of-type {
         --accidental-slot: 0.65rem;
+        --clef-space: 1.8rem;
         --meter-space: 1.05rem;
-        --prefix: calc(1.8rem + (-2 - var(--column)) * var(--accidental-slot) + var(--meter-space));
+        --prefix: calc(
+            var(--clef-space) + (-2 - var(--column)) * var(--accidental-slot) + var(--meter-space)
+        );
+    }
+
+    .unicoda .measure:has(> div > :first-child[data-pos^='d-']) {
+        --clef-space: 2.6rem;
     }
 
     .unicoda .measure > div {
@@ -95,6 +107,12 @@
     .unicoda .measure > div > :first-child[data-pos*='-'] {
         --anchor: 0.873em;
         left: 0.1rem;
+    }
+
+    /* Enlarge the F clef until its dots straddle the F line. */
+    .unicoda .measure > div > :first-child[data-pos^='d-'] {
+        --anchor: 0.351em;
+        font-size: calc(var(--note-size) * 1.5);
     }
 
     .unicoda [data-pos*='-'] {
@@ -245,7 +263,7 @@
         --stem-direction: 1;
     }
 </style>
-<figure class="unicoda">
+<figure class="unicoda" data-meter="4/4">
     <figcaption>Stepping up and stepping down</figcaption>
     <div class="measure">
         <div>

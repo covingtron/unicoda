@@ -87,6 +87,25 @@ def test_coordinates(key: str, opening_positions: list[str]):
     ]
 
 
+def test_bass_clef():
+    source = 'M:3/4\nL:1/4\nK:Bb bass\nF,,3/2 B,,/ E, | B,3 |]'
+    root = fromstring(f'<main>{render_abc(source)}</main>')  # noqa: S314 generated from fixture
+    assert root.findall('.//figure[@data-meter="3/4"]')
+    assert [
+        (span.attrib['data-pos'], span.text) for span in root.findall('.//figure/div/div/span')
+    ] == [
+        ('d-4', '𝄢'),
+        ('G-3', '♭'),
+        ('c-2', '♭'),
+        ('c-1', '3'),
+        ('a-1', '4'),
+        ('D01', '\U0001d15f\U0001d16d'),
+        ('G07', '\U0001d160'),
+        ('c09', '\U0001d15f'),
+        ('g01', '\U0001d15e\U0001d16d'),
+    ]
+
+
 def test_lyric_rows():
     source = melody + (
         '\nw: Step-ping up _ | then~we * come down\nw: One two three four | five six _ *'
@@ -118,7 +137,10 @@ def test_lyric_rows():
     (
         '',
         melody.replace('K:C', 'K:D'),
+        melody.replace('K:C', 'K:C alto'),
+        melody.replace('K:C', 'K:C bass'),
         melody.replace('M:4/4', 'M:3/4'),
+        melody.replace('M:4/4', 'M:6/8'),
         melody.replace('D E F G', 'D E F'),
         melody.replace('D E F G', '^D E F G'),
         melody.replace('D E F G', '[DE] E F G'),

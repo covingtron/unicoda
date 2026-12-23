@@ -8,15 +8,31 @@ from re import finditer, fullmatch, match
 from jinja2 import Environment, PackageLoader
 from markupsafe import Markup
 
+rows = 'DEFGABcdefg'
+# Pitches from the space below the staff to the space above it
+clefs = {
+    'bass': ['F,,', 'G,,', 'A,,', 'B,,', 'C,', 'D,', 'E,', 'F,', 'G,', 'A,', 'B,'],
+    'treble': [*rows],
+}
 key_signatures = {
+    'Bb': (('B', '♭'), ('e', '♭')),  # music flat sign
     'C': (),
     'G': (('f', '♯'),),  # music sharp sign
+}
+meters = ('3/4', '4/4')
+glyphs = {
+    Fraction(1, 8): '\U0001d160',  # musical symbol eighth note
+    Fraction(1, 4): '\U0001d15f',  # musical symbol quarter note
+    Fraction(3, 8): '\U0001d15f\U0001d16d',  # quarter note with combining augmentation dot
+    Fraction(1, 2): '\U0001d15e',  # musical symbol half note
+    Fraction(3, 4): '\U0001d15e\U0001d16d',  # half note with combining augmentation dot
 }
 
 
 @dataclass
 class Note:
     pitch: str
+    row: str
     duration: Fraction
 
 
@@ -27,12 +43,12 @@ class Measure:
     final: bool = False
 
 
-def read_notes(source: str, unit: Fraction) -> list[Measure]:
+def read_notes(source: str, unit: Fraction, clef: str) -> list[Measure]:
     """Read one complete line of bars; reject syntax we cannot render."""
     measures = [Measure()]
     position = 0
     while position < len(source):
-        token = match(r'\s+|\|\]|\||[A-Ga-g](?:\d+(?:/\d+)?|/\d*)?', source[position:])
+        token = match(r'\s+|\|\]|\||([A-Ga-g],*)(\d+(?:/\d+)?|/\d*)?', source[position:])
         if token is None:
             raise ValueError(f'Unsupported ABC near {source[position:]!r}')
         value = token[0]
@@ -47,16 +63,16 @@ def read_notes(source: str, unit: Fraction) -> list[Measure]:
                 raise ValueError('Music follows the final bar')
             measures.append(Measure())
         else:
-            length = value[1:]
-            numerator, separator, denominator = (length or '1').partition('/')
+            pitch, length = token.groups(default='1')
+            numerator, separator, denominator = length.partition('/')
             duration = unit * Fraction(
                 int(numerator or '1'), int(denominator or '2') if separator else 1
             )
-            if duration not in {Fraction(1, 8), Fraction(1, 4), Fraction(3, 8), Fraction(1, 2)}:
+            if duration not in glyphs:
                 raise ValueError(f'Unsupported note duration: {value}')
-            if value[0] not in 'DEFGABcdefg':
-                raise ValueError(f'Pitch outside D4 to G5: {value}')
-            measures[-1].notes.append(Note(value[0], duration))
+            if pitch not in clefs[clef]:
+                raise ValueError(f'Pitch outside the {clef} staff: {value}')
+            measures[-1].notes.append(Note(pitch, rows[clefs[clef].index(pitch)], duration))
     if measures[-1].notes:
         raise ValueError('End each music line with a barline')
     return measures[:-1]
@@ -84,8 +100,14 @@ def align_lyrics(source: str, measures: list[Measure]) -> None:
         measure.lyrics.append(lyrics[end - len(measure.notes) : end])
 
 
+def split_key(value: str) -> tuple[str, str]:
+    """Split a K: field like 'Bb bass' into key and clef, treble by default."""
+    key, _, clef = value.partition(' ')
+    return key, clef.strip() or 'treble'
+
+
 def parse_abc(source: str) -> tuple[dict[str, str], list[Measure]]:  # noqa: C901
-    """Read one treble melody in C or G, with explicit meter, unit length, and lyrics."""
+    """Read one melody with explicit meter, unit length, key, and optional clef and lyrics."""
     headers: dict[str, str] = {}
     measures: list[Measure] = []
     preceding: list[Measure] = []
@@ -107,11 +129,18 @@ def parse_abc(source: str) -> tuple[dict[str, str], list[Measure]]:  # noqa: C90
                 raise ValueError('Music follows the final bar')
             if not {'M', 'L', 'K'} <= headers.keys():
                 raise ValueError('Specify M:, L:, and K: before the music')
-            if headers['K'] not in key_signatures or headers['M'] != '4/4':
-                raise ValueError('This renderer supports K:C or K:G and M:4/4')
-            preceding = read_notes(line, Fraction(headers['L']))
-            if any(sum(note.duration for note in measure.notes) != 1 for measure in preceding):
-                raise ValueError('Each bar must contain four quarter-note beats')
+            key, clef = split_key(headers['K'])
+            if key not in key_signatures or clef not in clefs or headers['M'] not in meters:
+                raise ValueError(
+                    f'This renderer supports K: {", ".join(key_signatures)}, optionally followed '
+                    f'by {" or ".join(clefs)}, and M: {" or ".join(meters)}'
+                )
+            preceding = read_notes(line, Fraction(headers['L']), clef)
+            if any(
+                sum(note.duration for note in measure.notes) != Fraction(headers['M'])
+                for measure in preceding
+            ):
+                raise ValueError(f'Each bar must fill {headers["M"]}')
             measures.extend(preceding)
     if not measures:
         raise ValueError('No music found')
@@ -123,27 +152,24 @@ def columns(notes: list[Note]) -> list[int]:
     return list(accumulate((int(note.duration * 16) for note in notes), initial=1))[:-1]
 
 
-def glyph(duration: Fraction) -> str:
-    """Choose the Unicode note glyph and any augmentation dot."""
-    return {
-        Fraction(1, 8): '\U0001d160',  # musical symbol eighth note
-        Fraction(1, 2): '\U0001d15e',  # musical symbol half note
-        Fraction(3, 8): '\U0001d15f\U0001d16d',  # quarter note with combining augmentation dot
-    }.get(duration, '\U0001d15f')  # musical symbol quarter note
-
-
 environment = Environment(
     autoescape=True, loader=PackageLoader(__name__, '.'), lstrip_blocks=True, trim_blocks=True
 )
-environment.filters.update(columns=columns, glyph=glyph)  # pyright: ignore[reportArgumentType]
+environment.filters.update(columns=columns, glyph=glyphs.get)  # pyright: ignore[reportArgumentType]
 
 
 def render_abc(source: str) -> Markup:
     """Return HTML and CSS that load Noto Music from a URL; usable as a Jinja filter."""
     headers, measures = parse_abc(source)
+    key, clef = split_key(headers['K'])
     return Markup(  # noqa: S704 Jinja autoescapes user input
         environment.get_template('music.j2.html').render(
-            accidentals=key_signatures[headers['K']],
+            # Bass key signatures sit one line lower than treble
+            accidentals=[
+                (rows[rows.index(row) - 2 * (clef == 'bass')], sign)
+                for row, sign in key_signatures[key]
+            ],
+            clef=clef,
             headers=headers,
             measures=measures,
             source=source,
