@@ -41,8 +41,10 @@ awk 'END {printf "  read %.1f MiB, busy %.1fs\n", $2/2048, $3/1000}' /run/kiosk/
 
 list_events() {
     echo '0 kernel start'
-    journalctl --boot --no-hostname --output=short-monotonic --quiet |
-        sed --quiet 's/^\[ *\([0-9.]*\)] \([^ :[]*\)[^ :]*:/\1 \2:/p'
+    # The journal stamps early kernel messages with their arrival, so take those from dmesg
+    dmesg --kernel --time-format=raw | sed --quiet 's/^\[ *\([0-9.]*\)]/\1 kernel:/p'
+    journalctl --boot --no-hostname --output=short-monotonic --quiet \
+        | sed --quiet '/^\[ *[0-9.]*] kernel:/d; s/^\[ *\([0-9.]*\)] \([^ :[]*\)[^ :]*:/\1 \2:/p'
     for process in /proc/[0-9]*; do
         command=$(tr '\0' ' ' 2>/dev/null <"$process/cmdline")
         [[ -n $command ]] || continue
@@ -69,8 +71,9 @@ list_events | sort --numeric-sort --stable | awk '
         sub(/^[^ ]* /, "")
         for (; last < count && time[last + 1] <= seconds; last++);
         # Sampling starts with this service, so earlier waits have no stick figures
+        percent = (busy[last] - busy[first]) / 10 / (seconds - previous + 0.001)
         reads = first ? sprintf("%5.1f %3.0f%%", (sectors[last] - sectors[first]) / 2048,
-            (busy[last] - busy[first]) / 10 / (seconds - previous + 0.001)) : "    -    -"
+            percent > 100 ? 100 : percent) : "    -    -"
         if (FNR > 1 && seconds - previous >= 0.1)
             printf "%5.2f  %6.2f → %6.2f  %s  %.31s → %.31s\n",
                 seconds - previous, previous, seconds, reads, event, $0
