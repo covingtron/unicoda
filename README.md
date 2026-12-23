@@ -53,8 +53,8 @@ extract it, then run `zstd -d disk.img.zst` to get `disk.img`.
 For a local build, use `out/disk.img`. Keep the image on a different disk from the thumb drive.
 
 In an administrator PowerShell, list the USB disks and copy the target's number and full
-`UniqueId`. The script erases the selected disk and verifies the written bytes by reading
-them back.
+`UniqueId`. The script erases the selected disk, verifies the written bytes by reading
+them back, and requests safe ejection. Unplug the drive after the script confirms ejection.
 
 ```powershell
 Get-Disk | Where-Object BusType -eq USB | Format-List Number,FriendlyName,Size,UniqueId

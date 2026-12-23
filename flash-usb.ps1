@@ -17,6 +17,70 @@ function Get-UsbTarget {
     $disk
 }
 
+function Initialize-UsbEject {
+    if ('Unicoda.UsbRemoval' -as [type]) { return }
+    Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+
+namespace Unicoda {
+    public static class UsbRemoval {
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+        private static extern uint CM_Locate_DevNodeW(out uint node, string id, uint flags);
+
+        [DllImport("cfgmgr32.dll", CharSet = CharSet.Unicode)]
+        private static extern uint CM_Request_Device_EjectW(
+            uint node, out uint veto, StringBuilder name, uint length, uint flags);
+
+        public static void Eject(string instanceId) {
+            uint node;
+            uint result = CM_Locate_DevNodeW(out node, instanceId, 0);
+            if (result != 0) {
+                throw new InvalidOperationException("Windows could not locate the USB device (" + result + ").");
+            }
+            uint veto;
+            var name = new StringBuilder(260);
+            result = CM_Request_Device_EjectW(node, out veto, name, (uint)name.Capacity, 0);
+            if (result != 0) {
+                throw new InvalidOperationException(
+                    "Windows declined safe removal (code " + result + ", veto " + veto + ": " + name + ").");
+            }
+        }
+    }
+}
+'@
+}
+
+function Get-UsbInstanceId {
+    (Get-CimInstance -ClassName Win32_DiskDrive -Filter "Index=$DiskNumber").PNPDeviceID
+}
+
+function Dismount-VerifiedUsb([string]$instanceId) {
+    $null = Get-UsbTarget
+    if ((Get-UsbInstanceId) -ne $instanceId) { throw 'The USB device identity changed.' }
+
+    $parentProperty = @{
+        InstanceId = $instanceId
+        KeyName = 'DEVPKEY_Device_Parent'
+        ErrorAction = 'SilentlyContinue'
+    }
+    $parent = (Get-PnpDeviceProperty @parentProperty).Data
+    if ($parent -match '^USB\\VID_[0-9A-F]{4}&PID_[0-9A-F]{4}\\[^\\]+$') {
+        $childrenProperty = @{
+            InstanceId = $parent
+            KeyName = 'DEVPKEY_Device_Children'
+            ErrorAction = 'SilentlyContinue'
+        }
+        $children = @((Get-PnpDeviceProperty @childrenProperty).Data)
+        if ($children.Count -eq 1 -and $children[0] -eq $instanceId) { $instanceId = $parent }
+    }
+    [Unicoda.UsbRemoval]::Eject($instanceId)
+    if (Get-Disk | Where-Object UniqueId -eq $DiskUniqueId) {
+        throw 'Windows accepted the eject request but still lists the USB disk.'
+    }
+}
+
 $disk = Get-UsbTarget
 $path = (Resolve-Path -LiteralPath $ImagePath).ProviderPath
 $sourceRoot = [IO.Path]::GetPathRoot($path)
@@ -41,7 +105,11 @@ try {
     }
     $image.Position = 0
     $target = "Disk $DiskNumber ($($disk.FriendlyName), $($disk.Size) bytes, $DiskUniqueId)"
-    if (-not $PSCmdlet.ShouldProcess($target, "Erase and write $path")) { return }
+    if (-not $PSCmdlet.ShouldProcess($target, "Erase, write $path, verify, and eject")) { return }
+
+    Initialize-UsbEject
+    $instanceId = Get-UsbInstanceId
+    if (-not $instanceId) { throw 'Windows could not identify the USB device for safe removal.' }
 
     $devicePath = "\\.\PhysicalDrive$DiskNumber"
     $share = [IO.FileShare]::ReadWrite
@@ -79,4 +147,11 @@ try {
     }
 } finally {
     $image.Dispose()
+}
+
+try {
+    Dismount-VerifiedUsb $instanceId
+    "Ejected Disk $DiskNumber. You can unplug it."
+} catch {
+    throw "The image was verified, but safe ejection failed. $($_.Exception.Message)"
 }
