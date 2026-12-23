@@ -1,0 +1,61 @@
+#!/bin/bash
+set -o nounset
+
+exec > /run/kiosk/report.tmp
+systemctl is-system-running --wait >/dev/null
+read -r uptime_seconds _ </proc/uptime
+echo "$uptime_seconds $(date +%s.%N)"
+systemd-analyze time | head -n1
+(cd /sys/class/dmi/id && cat board_vendor board_name bios_version bios_date | paste -sd ' ')
+lspci -nn | grep -Ei 'VGA|3D controller|Display controller' | cut -d' ' -f4-
+partition=$(readlink -e /dev/disk/by-label/PIANOROLL)
+device=$(readlink -e "/sys/class/block/${partition##*/}")
+if [[ -r $device/stat ]]; then
+    awk '{printf "Stick read %.1f MiB in %d requests   ", $3/2048, $1}' "$device/stat"
+fi
+while [[ $device == /sys/* && ! -r $device/idVendor ]]; do
+    device=${device%/*}
+done
+if [[ -n $device && -r $device/idVendor ]]; then
+    echo "USB $(cat "$device/product")  $(cat "$device/speed") Mb/s  $(basename "$device")"
+else
+    echo "Disk $partition"
+fi
+if [[ -d /sys/firmware/acpi/fpdt/boot ]]; then
+    awk '{name=FILENAME; sub(/.*\//, "", name); printf "%s %.3fs  ", name, $1/1e9}
+        END {print ""}' /sys/firmware/acpi/fpdt/boot/*
+else
+    echo 'No ACPI firmware timings (FPDT)'
+fi
+
+echo
+echo 'Seconds since kernel start'
+kernel=$(dmesg --kernel --time-format=raw)
+userspace=$(systemctl show --property=UserspaceTimestampMonotonic --value)
+{
+    awk '/Run \/init as init process|Attached SCSI (removable )?disk|nouveau.*NVIDIA/ {
+        sub(/^\[ */, "")
+        sub(/]/, "")
+        print substr($0, 1, 86)
+    }' <<<"$kernel"
+    cat /run/boot-marks
+    echo "$userspace" | awk '$1 {printf "%.3f  systemd\n", $1/1e6}'
+    systemctl show fallingnotes.service --property=ExecMainStartTimestampMonotonic --value |
+        awk '$1 {printf "%.3f  Cage started\n", $1/1e6}'
+} | sort -n | awk '{printf "%6.2f  ", $1; $1=""; print}'
+
+echo
+echo 'Largest gaps between kernel messages (seconds, adjacent events only)'
+awk -v end="$userspace" '/^\[/ {
+    sub(/^\[ */, "")
+    seconds = $1 + 0
+    if (end && seconds > end/1e6) exit
+    sub(/^[^]]*] */, "")
+    if (previous && seconds - previous >= 0.05)
+        printf "%5.2f  %6.2f → %6.2f  %.32s → %.38s\n", seconds-previous, previous, seconds, event, $0
+    previous = seconds
+    event = $0
+}' <<<"$kernel" | sort -nr | head -6
+
+mv /run/kiosk/report.tmp /run/kiosk/report.txt || exit 1
+echo 'Boot report ready' >&2

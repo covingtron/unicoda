@@ -1,5 +1,6 @@
 """Boot out/disk.img from mise build and check each kiosk app reaches the screen."""
 
+from os import environ
 from pathlib import Path
 from shutil import which
 from socket import AF_UNIX, socket
@@ -9,20 +10,59 @@ from time import monotonic, sleep
 from pytest import mark, skip
 
 
+def monitor_command(client: socket, message: str = '') -> None:
+    if message:
+        client.sendall(f'{message}\n'.encode())
+    received = b''
+    while b'(qemu)' not in received:
+        chunk = client.recv(4096)
+        assert chunk, 'QEMU monitor closed'
+        received += chunk
+
+
+def wait_for_frame(client: socket, directory: Path, screen: str) -> None:
+    # TCG can spend a minute displaying the heading before any song cards appear.
+    # Look for song titles, the report background or Neothesia's purple stripes below center.
+    color = {'fallingnotes': 'dfe6f2', 'report': '091425', 'neothesia': '4b2273'}[screen]
+    frame = directory / 'frame.ppm'
+    deadline_seconds = monotonic() + 600
+    while True:
+        monitor_command(client, f'screendump {frame} -f ppm')
+        pixels = frame.read_bytes()
+        region = len(pixels) // (4 if screen == 'neothesia' else 2)
+        if pixels[-region:].count(bytes.fromhex(color)) > 500:
+            sleep(5)  # let the guest finish painting the last rows
+            return
+        assert monotonic() < deadline_seconds, f'Never saw {screen}'
+        sleep(5)
+
+
+def capture_report(client: socket, directory: Path, report: Path, *, emulated: bool) -> None:
+    monitor_command(client, 'sendkey tab')
+    sleep(1 if emulated else 0.3)
+    monitor_command(client, 'sendkey ret')
+    if emulated:
+        wait_for_frame(client, directory, 'report')
+    else:
+        sleep(2)
+    monitor_command(client, f'screendump {report} -f png')
+
+
 @mark.parametrize('app', ('fallingnotes', 'neothesia'))
 def test_image_boots_to_kiosk(app: str, tmp_path: Path) -> None:
     """Save the screenshot and serial log beside the image for debugging."""
     out = Path('out')
     firmware = Path('/usr/share/ovmf/OVMF.fd')
+    emulated = environ.get('QEMU_ACCEL') == 'tcg'
     if not (out / 'disk.img').exists():
         skip('mise build makes out/disk.img')
     if not (
-        Path('/dev/kvm').exists()
+        (emulated or Path('/dev/kvm').exists())
         and firmware.exists()
         and which('objcopy')
         and which('qemu-system-x86_64')
     ):
-        skip('needs KVM, OVMF, objcopy, and QEMU')
+        skip('needs KVM, OVMF, objcopy and QEMU, or run mise qemu-tcg')
     # BOOTX64.EFI defaults to Falling Notes; firmware boot entries pass other command lines
     if app != 'fallingnotes':
         check_call([
@@ -51,6 +91,8 @@ def test_image_boots_to_kiosk(app: str, tmp_path: Path) -> None:
             tmp_path / 'linux',
         ]
     )
+    drive = f'file={out / "disk.img"},format=raw,snapshot=on'
+    usb = ['-device', 'qemu-xhci', '-device', 'usb-storage,drive=stick']
     monitor = tmp_path / 'monitor.sock'
     started = f'Started {app}.service'.encode()
     screenshot = out / f'screenshot-{app}.png'
@@ -61,13 +103,15 @@ def test_image_boots_to_kiosk(app: str, tmp_path: Path) -> None:
         'qemu-system-x86_64',
         *direct_boot,
         '-accel',
-        'kvm',
+        'tcg' if emulated else 'kvm',
+        *(['-cpu', 'max'] if emulated else []),
         '-bios',
         firmware,
         '-display',
         'none',
         '-drive',
-        f'file={out / "disk.img"},format=raw,snapshot=on',
+        drive if direct_boot else f'{drive},if=none,id=stick',
+        *([] if direct_boot else usb),
         '-m',
         '4G',
         '-monitor',
@@ -79,7 +123,7 @@ def test_image_boots_to_kiosk(app: str, tmp_path: Path) -> None:
     ]) as qemu:
 
         def wait_for_serial(text: bytes) -> None:
-            deadline_seconds = monotonic() + 300
+            deadline_seconds = monotonic() + (900 if emulated else 300)
             while not serial.exists() or text not in serial.read_bytes():
                 assert qemu.poll() is None, 'QEMU exited'
                 assert monotonic() < deadline_seconds, f'serial never logged {text!r}'
@@ -88,30 +132,31 @@ def test_image_boots_to_kiosk(app: str, tmp_path: Path) -> None:
         try:
             wait_for_serial(started)
             sleep(20)  # seconds for the app to paint
+            assert f'Failed to start {app}.service'.encode() not in serial.read_bytes()
             with socket(AF_UNIX) as client:
                 client.connect(str(monitor))
 
-                def read_prompt() -> None:
-                    """Wait for the human monitor to prompt, on connect and after each command."""
-                    received = b''
-                    while b'(qemu)' not in received:
-                        received += client.recv(4096)
-
-                read_prompt()
-                client.sendall(f'screendump {screenshot} -f png\n'.encode())
-                read_prompt()
-                if app == 'neothesia':
+                monitor_command(client)
+                if emulated:
+                    wait_for_frame(client, tmp_path, app)
+                monitor_command(client, f'screendump {screenshot} -f png')
+                assert screenshot.stat().st_size > 20_000
+                if app == 'fallingnotes':
+                    wait_for_serial(b'Boot report ready')
+                    capture_report(
+                        client, tmp_path, out / 'screenshot-boot-report.png', emulated=emulated
+                    )
+                else:
                     # Right arrow plays the next song on the stick
-                    client.sendall(b'sendkey right\n')
-                    read_prompt()
-                    wait_for_serial(b'beethoven-fur-elise.mid')
+                    monitor_command(client, 'sendkey right')
+                    wait_for_serial(
+                        b'02-silent-night.mid'
+                        if environ.get('EDITION') == 'christmas'
+                        else b'beethoven-fur-elise.mid'
+                    )
                 # Ctrl+Alt+F2 should switch to the journal on tty2
-                client.sendall(b'sendkey ctrl-alt-f2\n')
-                read_prompt()
-                sleep(3)
-                client.sendall(f'screendump {out / f"screenshot-{app}-tty2.png"} -f png\n'.encode())
-                read_prompt()
+                monitor_command(client, 'sendkey ctrl-alt-f2')
+                sleep(10 if emulated else 3)
+                monitor_command(client, f'screendump {out / f"screenshot-{app}-tty2.png"} -f png')
         finally:
             qemu.kill()
-    # A black screen compresses to a few kilobytes
-    assert screenshot.stat().st_size > 20_000

@@ -1,0 +1,86 @@
+diff --git a/css/style.css b/css/style.css
+--- a/css/style.css
++++ b/css/style.css
+@@ -196,4 +196,6 @@
+   transition: background 0.3s, color 0.3s, border-color 0.3s;
+ }
++#library-actions button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
++#controls #btn-voices, #controls #btn-metronome, #beat-select, #kit-select { display: none; }
+ #boot-btn:hover,
+ #explore-btn:hover,
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -29,17 +29,12 @@
+     <h1>Falling <span class="accent">Notes</span></h1>
+     <p class="subtitle">nine featured pieces · a library of 2124</p>
+-    <div id="modes" role="radiogroup" aria-label="Mode">
+-      <button class="mode-btn on" data-mode="listen" role="radio" aria-checked="true">✧ listen</button>
+-      <button class="mode-btn" data-mode="play" role="radio" aria-checked="false">♪ play</button>
+-      <button class="mode-btn" data-mode="practice" role="radio" aria-checked="false">❋ practice</button>
++    <p id="mode-hint" hidden></p>
++    <div id="library-actions">
++      <button id="boot-btn">⏱ boot report · F8</button>
++      <button id="explore-btn">✦ Mutopia library — 2,100+ pieces</button>
++      <button id="open-midi-btn" hidden></button>
++      <button id="playground-btn" hidden></button>
+     </div>
+-    <p id="mode-hint"></p>
+     <div id="pieces" role="list"></div>
+-    <div id="library-actions">
+-      <button id="explore-btn">✦ Mutopia library — 2,100+ pieces</button>
+-      <button id="open-midi-btn">♬ open your own MIDI file</button>
+-      <button id="playground-btn">✎ playground — free play, record &amp; share</button>
+-      <button id="boot-btn">⏱ boot report · F8</button>
+-    </div>
+     <input id="midi-file" type="file" accept=".mid,.midi,audio/midi" multiple hidden />
+     <div id="explorer" hidden>
+@@ -52,5 +47,5 @@
+       <blockquote id="tribute">
+         <p>
+-          This library exists because of the <a href="https://www.mutopiaproject.org/" target="_blank" rel="noopener">Mutopia Project</a> —
++          This library exists because of the Mutopia Project —
+           a quiet guild of volunteers who, since the year 2000, have been engraving the music of
+           centuries note by note, and giving it away to everyone, forever. No paywall, no applause;
+@@ -62,8 +57,8 @@
+       </blockquote>
+     </div>
+-    <p class="hint">space — pause · ← → — prev / next · esc — menu · drop a .mid file anywhere</p>
++    <p class="hint">space — pause · ← → — prev / next · ↑ ↓ — speed · esc — menu</p>
+     <p class="credit">music engraved with love by the volunteers of the
+-      <a href="https://www.mutopiaproject.org/" target="_blank" rel="noopener">Mutopia Project</a>
+-      · piano samples from the <a href="https://github.com/sfzinstruments/SalamanderGrandPiano" target="_blank" rel="noopener">Salamander Grand Piano</a> by Alexander Holm (CC-BY)</p>
++      Mutopia Project
++      · piano samples from the Salamander Grand Piano by Alexander Holm (CC-BY)</p>
+   </div>
+
+@@ -90,8 +85,4 @@
+       <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z" fill="currentColor"/></svg>
+     </button>
+-    <span class="ctl-sep" aria-hidden="true"></span>
+-    <button class="ctl-mode" data-mode="listen" title="listen — the piano plays itself">✧</button>
+-    <button class="ctl-mode" data-mode="play" title="play — you play it, scored">♪</button>
+-    <button class="ctl-mode" data-mode="practice" title="practice — waits for your key">❋</button>
+     <span class="ctl-sep" aria-hidden="true"></span>
+     <button id="btn-voices" aria-label="Voices" title="voices — mute tracks, or pick the one you play">
+@@ -141,5 +132,5 @@
+       <div class="sm-actions">
+         <button id="sm-listen">▶ listen to it</button>
+-        <button id="sm-practice">❋ learn it in practice mode</button>
++        <button id="sm-practice" hidden>❋ learn it in practice mode</button>
+       </div>
+     </div>
+diff --git a/js/playmode.js b/js/playmode.js
+--- a/js/playmode.js
++++ b/js/playmode.js
+@@ -24,9 +24,5 @@
+
+ export function initPlayMode() {
+-  let stored = localStorage.getItem('fn-mode');
+-  if (!['listen', 'play', 'practice'].includes(stored)) stored = 'listen';
+-  for (const btn of modeButtons)
+-    btn.addEventListener('click', () => setMode(btn.dataset.mode, { restart: true }));
+-  setMode(stored);
++  setMode('listen');
+
+   input.onnoteon = (midi, vel) => {
