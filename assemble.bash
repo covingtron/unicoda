@@ -5,7 +5,8 @@ echo pianoroll >/rootfs/etc/hostname
 echo '127.0.0.1 localhost pianoroll' >/rootfs/etc/hosts
 mksquashfs /rootfs filesystem.squashfs -comp zstd -e boot -quiet
 root_uuid=$(</proc/sys/kernel/random/uuid)
-options="root=PARTUUID=$root_uuid rootfstype=squashfs rootwait ro kiosk.app=fallingnotes"
+options="root=PARTUUID=$root_uuid rootfstype=squashfs rootwait ro"
+options+=' kiosk.app=fallingnotes usb-storage.delay_use=0'
 ukify build --cmdline="$options" --linux=/vmlinuz --output=BOOTX64.EFI
 
 mkfs.vfat -C -F 32 -n PIANOROLL partition.img 65536

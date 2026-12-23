@@ -1,60 +1,86 @@
 #!/bin/bash
 set -o nounset
 
-exec > /run/kiosk/report.tmp
+partition=$(readlink -e /dev/disk/by-label/PIANOROLL)
+device=$(readlink -e "/sys/class/block/${partition##*/}")
+disk=${device%/*}
+
+# Sample seconds since boot, sectors read and milliseconds busy until the menu stops reading
+quiet=0
+previous=
+for _ in {1..2400}; do
+    read -r uptime_seconds _ </proc/uptime
+    read -r _ _ sectors _ _ _ _ _ _ busy_milliseconds _ <"$disk/stat"
+    if [[ $sectors != "$previous" ]]; then
+        echo "$uptime_seconds $sectors $busy_milliseconds"
+        quiet=0
+    elif ((++quiet >= 8)); then
+        grep --quiet --text '[-]-type=renderer' /proc/[0-9]*/cmdline 2>/dev/null && break
+    fi
+    previous=$sectors
+    sleep 0.25
+done >/run/kiosk/samples
 systemctl is-system-running --wait >/dev/null
+
+exec >/run/kiosk/report.tmp
 read -r uptime_seconds _ </proc/uptime
 echo "$uptime_seconds $(date +%s.%N)"
 systemd-analyze time | head -n1
 (cd /sys/class/dmi/id && cat board_vendor board_name bios_version bios_date | paste -sd ' ')
 lspci -nn | grep -Ei 'VGA|3D controller|Display controller' | cut -d' ' -f4-
-partition=$(readlink -e /dev/disk/by-label/PIANOROLL)
-device=$(readlink -e "/sys/class/block/${partition##*/}")
-if [[ -r $device/stat ]]; then
-    awk '{printf "Stick read %.1f MiB in %d requests   ", $3/2048, $1}' "$device/stat"
-fi
 while [[ $device == /sys/* && ! -r $device/idVendor ]]; do
     device=${device%/*}
 done
 if [[ -n $device && -r $device/idVendor ]]; then
-    echo "USB $(cat "$device/product")  $(cat "$device/speed") Mb/s  $(basename "$device")"
+    printf '%s' "USB$(cat "$device/version") $(cat "$device/product")" \
+        "  $(cat "$device/speed") Mb/s  $(basename "$device")"
 else
-    echo "Disk $partition"
+    printf 'Disk %s' "$partition"
 fi
-if [[ -d /sys/firmware/acpi/fpdt/boot ]]; then
-    awk '{name=FILENAME; sub(/.*\//, "", name); printf "%s %.3fs  ", name, $1/1e9}
-        END {print ""}' /sys/firmware/acpi/fpdt/boot/*
-else
-    echo 'No ACPI firmware timings (FPDT)'
-fi
+awk 'END {printf "  read %.1f MiB, busy %.1fs\n", $2/2048, $3/1000}' /run/kiosk/samples
+
+list_events() {
+    echo '0 kernel start'
+    # The journal stamps early kernel messages with their arrival, so take those from dmesg
+    dmesg --kernel --time-format=raw | sed --quiet 's/^\[ *\([0-9.]*\)]/\1 kernel:/p'
+    journalctl --boot --no-hostname --output=short-monotonic --quiet \
+        | sed --quiet '/^\[ *[0-9.]*] kernel:/d; s/^\[ *\([0-9.]*\)] \([^ :[]*\)[^ :]*:/\1 \2:/p'
+    for process in /proc/[0-9]*; do
+        command=$(tr '\0' ' ' 2>/dev/null <"$process/cmdline")
+        [[ -n $command ]] || continue
+        type=
+        [[ $command =~ --type=([a-z-]+) ]] && type=" ${BASH_REMATCH[1]}"
+        awk -v ticks="$(getconf CLK_TCK)" -v type="$type" '{
+            name = $0
+            sub(/^[0-9]+ \(/, "", name)
+            sub(/\) [^)]*$/, "", name)
+            sub(/.*\) /, "")
+            printf "%.2f run %s%s\n", $20/ticks, name, type
+        }' "$process/stat" 2>/dev/null
+    done
+    tail -n1 /run/kiosk/samples | awk '{print $1, "last stick read"}'
+}
 
 echo
-echo 'Seconds since kernel start'
-kernel=$(dmesg --kernel --time-format=raw)
-userspace=$(systemctl show --property=UserspaceTimestampMonotonic --value)
-{
-    awk '/Run .* as init process|VFS: Mounted root|Attached SCSI (removable )?disk|nouveau.*NVIDIA/ {
-        sub(/^\[ */, "")
-        sub(/]/, "")
-        print substr($0, 1, 86)
-    }' <<<"$kernel"
-    echo "$userspace" | awk '$1 {printf "%.3f  systemd\n", $1/1e6}'
-    systemctl show fallingnotes.service --property=ExecMainStartTimestampMonotonic --value |
-        awk '$1 {printf "%.3f  Cage started\n", $1/1e6}'
-} | sort -n | awk '{printf "%6.2f  ", $1; $1=""; print}'
-
-echo
-echo 'Largest gaps between kernel messages (seconds, adjacent events only)'
-awk -v end="$userspace" '/^\[/ {
-    sub(/^\[ */, "")
-    seconds = $1 + 0
-    if (end && seconds > end/1e6) exit
-    sub(/^[^]]*] */, "")
-    if (previous && seconds - previous >= 0.05)
-        printf "%5.2f  %6.2f → %6.2f  %.32s → %.38s\n", seconds-previous, previous, seconds, event, $0
-    previous = seconds
-    event = $0
-}' <<<"$kernel" | sort -nr | head -6
+echo 'Longest waits between any two events: seconds, stick MiB read and % busy'
+list_events | sort --numeric-sort --stable | awk '
+    NR == FNR {time[NR] = $1; sectors[NR] = $2; busy[NR] = $3; count = NR; next}
+    {
+        seconds = $1
+        if (seconds > time[count]) exit
+        sub(/^[^ ]* /, "")
+        for (; last < count && time[last + 1] <= seconds; last++);
+        # Sampling starts with this service, so earlier waits have no stick figures
+        percent = (busy[last] - busy[first]) / 10 / (seconds - previous + 0.001)
+        reads = first ? sprintf("%5.1f %3.0f%%", (sectors[last] - sectors[first]) / 2048,
+            percent > 100 ? 100 : percent) : "    -    -"
+        if (FNR > 1 && seconds - previous >= 0.1)
+            printf "%5.2f  %6.2f → %6.2f  %s  %.31s → %.31s\n",
+                seconds - previous, previous, seconds, reads, event, $0
+        first = last
+        previous = seconds
+        event = $0
+    }' /run/kiosk/samples - | sort --numeric-sort --reverse | head -n15 | sort --key=2,2n
 
 mv /run/kiosk/report.tmp /run/kiosk/report.txt || exit 1
 echo 'Boot report ready' >&2
