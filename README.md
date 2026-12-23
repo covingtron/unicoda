@@ -46,6 +46,28 @@ For each linked score, the original MIDI is at `/Midi/<same basename>.mid`.
 11. [The First Noel](https://openhymnal.org/Lyrics/The_First_Noel-The_First_Noel.html)
 12. [What Child Is This?](https://openhymnal.org/Lyrics/What_Child_Is_This-Greensleeves.html)
 
+### Write the image on Windows
+
+For a GitHub Actions build, verify the downloaded ZIP against the artifact's SHA-256,
+extract it, then run `zstd -d disk.img.zst` to get `disk.img`.
+For a local build, use `out/disk.img`. Keep the image on a different disk from the thumb drive.
+
+In an administrator PowerShell, list the USB disks and copy the target's number and full
+`UniqueId`. The script erases the selected disk and verifies the written bytes by reading
+them back.
+
+```powershell
+Get-Disk | Where-Object BusType -eq USB | Format-List Number,FriendlyName,Size,UniqueId
+$flash = @{
+    DiskNumber = 1
+    DiskUniqueId = '<UniqueId from Get-Disk>'
+    ExpectedSha256 = (Get-FileHash -LiteralPath .\disk.img -Algorithm SHA256).Hash
+    ImagePath = '.\disk.img'
+}
+.\flash-usb.ps1 @flash -WhatIf
+.\flash-usb.ps1 @flash
+```
+
 ### Test the USB image
 
 After building, run `mise test` on a KVM host with QEMU, OVMF and objcopy installed.
