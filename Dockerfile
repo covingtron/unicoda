@@ -29,7 +29,8 @@ RUN printf 'path-exclude=/usr/share/%s/*\n' doc locale man > /etc/dpkg/dpkg.cfg.
     && apt-get update \
     && DEBIAN_FRONTEND=noninteractive apt-get install --no-install-recommends --yes \
         cage chromium dbus efibootmgr \
-        firmware-nvidia-graphics fonts-dejavu-core libegl1 libgl1-mesa-dri libpam-systemd \
+        firmware-intel-graphics firmware-nvidia-graphics fonts-dejavu-core \
+        libegl1 libgl1-mesa-dri libpam-systemd \
         libvulkan1 libwayland-client0 libxkbcommon0 kmod \
         mesa-vulkan-drivers pciutils systemd-sysv udev \
     && rm --recursive /var/lib/apt/lists/*

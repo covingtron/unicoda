@@ -13,6 +13,7 @@ RUN --mount=type=tmpfs,target=/src \
     && make x86_64_defconfig \
     && scripts/kconfig/merge_config.sh -m .config /kiosk.config \
     && make olddefconfig \
+    && grep -Fx 'CONFIG_DRM_I915=m' .config \
     && make -j"$(nproc)" bzImage modules \
     && make INSTALL_MOD_PATH=/export INSTALL_MOD_STRIP=1 modules_install \
     && cp arch/x86/boot/bzImage /export/vmlinuz \
