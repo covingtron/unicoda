@@ -1,4 +1,15 @@
 import {buildPieceFromMidi} from '../catalog.js'
+import {noteLetter} from '../keyboard.js'
+
+const stickers = {
+    C: {body: '#dc383b', core: '#ff9990', glow: '#ff5757'},
+    D: {body: '#ea7027', core: '#ffbf80', glow: '#ff913e'},
+    E: {body: '#514b50', core: '#bcb6bc', glow: '#aba5ab'},
+    F: {body: '#138577', core: '#80edce', glow: '#26d9b2'},
+    G: {body: '#178cc3', core: '#89ddff', glow: '#35bbff'},
+    A: {body: '#364d94', core: '#a1b6ff', glow: '#648aff'},
+    B: {body: '#ae3869', core: '#ff9ecd', glow: '#f560a2'},
+}
 
 const carols = [
     ['01-o-holy-night.mid', 'O Holy Night', 'Adolphe Adam'],
@@ -22,12 +33,16 @@ export const PIECES = await Promise.all(
         const response = await fetch(`songs/${file}`)
         const piece = buildPieceFromMidi(await response.arrayBuffer(), {
             composer,
-            idSeed: 4, // Keep the same hand colors across songs.
+            idSeed: 4,
             marking: 'beginner piano',
             mood: 'Christmas',
             title,
         })
         if (!piece.notes.length) throw new Error(file)
-        return {...piece, accent: accents[index % accents.length]}
+        const pitchColors = Array.from(
+            {length: 12},
+            (_, pitch) => stickers[noteLetter(pitch, piece.fifths)[0]],
+        )
+        return {...piece, pitchColors, accent: accents[index % accents.length]}
     }),
 )

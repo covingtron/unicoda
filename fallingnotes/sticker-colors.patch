@@ -1,0 +1,162 @@
+diff --git a/js/visualizer2d.js b/js/visualizer2d.js
+index aa1e8c9..94d4d9b 100644
+--- a/js/visualizer2d.js
++++ b/js/visualizer2d.js
+@@ -31,9 +31,14 @@ export class Visualizer {
+     window.addEventListener('resize', () => this.resize());
+   }
+ 
++  #color({ midi, hand }) {
++    return this.pitchColors?.[midi % 12] ?? this.colors[hand] ?? USER_COLORS;
++  }
++
+   setPiece(piece) {
+     const spb = 60 / piece.bpm;
+     this.colors = piece.colors;
++    this.pitchColors = piece.pitchColors;
+     this.accent = piece.accent;
+     this.fifths = piece.fifths;
+     this.notes = piece.notes.map(([midi, startBeat, durBeats, hand, vel]) => ({
+@@ -152,7 +157,7 @@ export class Visualizer {
+     const { ctx } = this;
+     const key = this.layout.keys.get(n.midi);
+     if (!key) return;
+-    const c = this.colors[n.hand];
++    const c = this.#color(n);
+ 
+     const zFront = Math.max(n.start - songTime, 0);
+     const zBack = Math.min(n.end - songTime, FALL_S + 2);
+@@ -215,7 +220,7 @@ export class Visualizer {
+       const cx = key.x + key.w / 2;
+       const r = key.w * 3.2;
+       const g = ctx.createRadialGradient(cx, hitY, 0, cx, hitY, r);
+-      const c = this.colors[n.hand] || USER_COLORS;
++      const c = this.#color(n);
+       g.addColorStop(0, c.glow);
+       g.addColorStop(1, 'rgba(0,0,0,0)');
+       ctx.globalAlpha = 0.5 * n.vel + 0.2;
+@@ -348,7 +353,7 @@ export class Visualizer {
+       const lit = active.get(midi);
+       const g = ctx.createLinearGradient(0, hitY, 0, hitY + kbH);
+       if (lit) {
+-        const c = this.colors[lit.hand] || USER_COLORS;
++        const c = this.#color(lit);
+         g.addColorStop(0, c.body);
+         g.addColorStop(0.7, c.core);
+         g.addColorStop(1, '#fff');
+@@ -361,7 +366,7 @@ export class Visualizer {
+       ctx.fillRect(k.x + 0.5, hitY, k.w - 1, kbH);
+       if (lit) {
+         ctx.save();
+-        ctx.shadowColor = (this.colors[lit.hand] || USER_COLORS).glow;
++        ctx.shadowColor = this.#color(lit).glow;
+         ctx.shadowBlur = 18;
+         ctx.fillRect(k.x + 0.5, hitY, k.w - 1, kbH);
+         ctx.restore();
+@@ -380,7 +385,7 @@ export class Visualizer {
+       const lit = active.get(midi);
+       const g = ctx.createLinearGradient(0, hitY, 0, hitY + bH);
+       if (lit) {
+-        const c = this.colors[lit.hand] || USER_COLORS;
++        const c = this.#color(lit);
+         g.addColorStop(0, c.body);
+         g.addColorStop(1, c.core);
+       } else {
+@@ -421,7 +426,8 @@ export class Visualizer {
+           ctx.fillStyle = '#dfe6f2';
+           ctx.fillText(text, cx, hitY + bH - size * 0.9);
+         } else {
+-          ctx.fillStyle = '#39414f';
++          const sticker = typeof label === 'string' && !active.has(midi) && this.pitchColors?.[midi % 12];
++          ctx.fillStyle = sticker ? sticker.body : '#39414f';
+           ctx.fillText(text, cx, hitY + kbH - size * 0.9);
+         }
+       }
+@@ -452,7 +458,7 @@ export class Visualizer {
+   #spawnParticles(n) {
+     const key = this.layout.keys.get(n.midi);
+     if (!key) return;
+-    const c = this.colors[n.hand];
++    const c = this.#color(n);
+     const count = 5 + Math.round(n.vel * 6);
+     for (let i = 0; i < count; i++) {
+       this.particles.push({
+diff --git a/js/visualizer3d.js b/js/visualizer3d.js
+index faac2be..979e030 100644
+--- a/js/visualizer3d.js
++++ b/js/visualizer3d.js
+@@ -172,18 +172,28 @@ export class Visualizer3D {
+     this.spb = 60 / piece.bpm;
+     this.piece = piece;
+     this.notes = piece.notes
+-      .map(([midi, b, d, hand, vel]) => ({ midi, start: b * this.spb, end: (b + d) * this.spb, hand, vel }))
++      .map(([midi, b, d, hand, vel]) => ({ midi, start: b * this.spb, end: (b + d) * this.spb, hand, vel,
++        colorKey: piece.pitchColors ? midi % 12 : hand }))
+       .sort((a, b) => a.start - b.start);
+ 
+     const cR = new THREE.Color(piece.colors.R.body);
+     const cL = new THREE.Color(piece.colors.L.body);
+-    this.noteMats = {
+-      R: new THREE.MeshStandardMaterial({ color: cR.clone().multiplyScalar(0.32), emissive: cR, emissiveIntensity: 0.5, roughness: 0.35 }),
+-      L: new THREE.MeshStandardMaterial({ color: cL.clone().multiplyScalar(0.32), emissive: cL, emissiveIntensity: 0.5, roughness: 0.35 }),
+-      Rhot: new THREE.MeshStandardMaterial({ color: cR.clone().multiplyScalar(0.4), emissive: cR.clone().lerp(new THREE.Color(0xffffff), 0.15), emissiveIntensity: 0.85, roughness: 0.3 }),
+-      Lhot: new THREE.MeshStandardMaterial({ color: cL.clone().multiplyScalar(0.4), emissive: cL.clone().lerp(new THREE.Color(0xffffff), 0.15), emissiveIntensity: 0.85, roughness: 0.3 }),
+-    };
+-    this.handColors = { R: cR, L: cL };
++    for (const material of Object.values(this.noteMats ?? {})) material.dispose();
++    this.noteMats = {};
++    this.noteColors = { R: cR, L: cL };
++    this.pitchColors = piece.pitchColors;
++    this.pitchColors?.forEach(({ body }, pitch) => {
++      this.noteColors[pitch] = new THREE.Color(body);
++    });
++    for (const [key, color] of Object.entries(this.noteColors)) {
++      this.noteMats[key] = new THREE.MeshStandardMaterial({
++        color: color.clone().multiplyScalar(0.32), emissive: color, emissiveIntensity: 0.5, roughness: 0.35,
++      });
++      this.noteMats[key + 'hot'] = new THREE.MeshStandardMaterial({
++        color: color.clone().multiplyScalar(0.4), emissive: color.clone().lerp(new THREE.Color(0xffffff), 0.15),
++        emissiveIntensity: 0.85, roughness: 0.3,
++      });
++    }
+     this.lampL.color.copy(cL);
+     this.lampR.color.copy(cR);
+     this.rail.material.color.copy(new THREE.Color(piece.accent)).multiplyScalar(0.55);
+@@ -355,8 +365,8 @@ export class Visualizer3D {
+       mesh.scale.z = Math.max(remain, 0.001);
+       mesh.position.z = Math.min(zFront, zi) - remain / 2 - 0.1;
+       mesh.material = sounding
+-        ? this.noteMats[n.hand + 'hot']
+-        : this.noteMats[n.hand];
++        ? this.noteMats[n.colorKey + 'hot']
++        : this.noteMats[n.colorKey];
+ 
+       if (sounding && !n.burst) {
+         n.burst = true;
+@@ -403,7 +413,7 @@ export class Visualizer3D {
+     // keys the user is physically holding override the scheduled lighting
+     if (this.liveInput) {
+       for (const [midi, v] of this.liveInput)
+-        activeByMidi.set(midi, { midi, hand: 'U', vel: v.vel ?? 0.8 });
++        activeByMidi.set(midi, { midi, colorKey: this.pitchColors ? midi % 12 : 'U', vel: v.vel ?? 0.8 });
+     }
+     const tNow = this.lastT;
+     for (const [midi, k] of this.keys) {
+@@ -411,7 +421,7 @@ export class Visualizer3D {
+       k.press += ((n ? 1 : 0) - k.press) * Math.min(dt * 18, 1);
+       k.mesh.rotation.x = k.press * 0.055;
+       if (n) {
+-        k.mat.emissive.copy(this.handColors?.[n.hand] || this.userColor);
++        k.mat.emissive.copy(this.noteColors?.[n.colorKey] || this.userColor);
+         k.mat.emissiveIntensity = 0.55 * k.press * (0.5 + n.vel * 0.5);
+       } else if (this.targets?.has(midi)) {
+         k.mat.emissive.copy(this.targetColor);
+@@ -428,7 +438,7 @@ export class Visualizer3D {
+     const k = this.layout.keys.get(n.midi);
+     if (!k) return;
+     const { y } = this.#impactPoint(n.midi, k);
+-    this.#spawnSparks(k.x + k.w / 2 - 26, y, this.handColors[n.hand], 6 + Math.round(n.vel * 8), 1);
++    this.#spawnSparks(k.x + k.w / 2 - 26, y, this.noteColors[n.colorKey], 6 + Math.round(n.vel * 8), 1);
+   }
+ 
+   /** A user hit lands: reward it — gold shower for perfect, blue for good. */

@@ -51,8 +51,10 @@ COPY christmas/songs/ /srv/fallingnotes/songs/
 RUN sed -i '/^function fmtDur(s) {/a\  s = Math.round(s);' /srv/fallingnotes/js/catalog.js
 RUN sed -i 's/bach-prelude-in-c.mid/01-o-holy-night.mid/' /etc/skel/.config/neothesia/settings.ron \
     && sed -i \
-        -e 's/nine featured pieces/twelve Christmas carols/' \
-        -e 's/music engraved .* the$/carols from Open Hymnal · library from the/' \
+        -e 's/nine featured pieces · a library of 2124/twelve Christmas carols/' \
+        -e 's/<button id="explore-btn">.*<\/button>/<button id="explore-btn" hidden><\/button>/' \
+        -e 's/music engraved .* the$/carols from Open Hymnal/' \
+        -e '/^ *Mutopia Project$/d' \
         /srv/fallingnotes/index.html
 
 FROM ${EDITION} AS kiosk

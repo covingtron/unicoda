@@ -9,11 +9,14 @@ uv pip install unicoda
 ## Christmas live USB
 
 Run `mise build --build-arg EDITION=christmas` to create `out/disk.img` for x86-64 UEFI.
+The twelve carols match piano stickers across octaves and both hands. C is red, D orange,
+E charcoal, F teal, G sky blue, A indigo and B pink. Accidentals follow the printed letter.
+
 Plain `mise build` keeps the standard repertoire.
 
 Keep the stick connected until shutdown. The NVIDIA desktop loads files on demand.
 From the opening menu, press Tab then Enter for the boot report, or use F8. Press Esc to
-return. Tab twice reaches the offline Mutopia library. Menu time estimates the
+return. Tab twice reaches the first carol. Menu time estimates the
 first rendered frame with song cards, measured from kernel start. The report
 merges journal messages, process starts and stick reads into one timeline, then keeps the
 longest waits. A busy stick suggests slow reads; an idle one suggests slow software. It
