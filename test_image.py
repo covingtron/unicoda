@@ -25,11 +25,15 @@ def wait_for_frame(client: socket, directory: Path, screen: str) -> None:
     # report before its text.
     # Look for song titles, the report background, white key letters or Neothesia's purple
     # stripes below center.
-    color = {
-        'fallingnotes': 'dfe6f2',
-        'neothesia': '4b2273',
-        'playing': '39414f',
-        'report': '091425',
+    colors = {
+        'fallingnotes': ('dfe6f2',),
+        'neothesia': ('4b2273',),
+        'playing': (
+            ('dc383b', 'ea7027', '514b50', '138577', '178cc3', '364d94', 'ae3869')
+            if environ.get('EDITION') == 'christmas'  # dup christmas/index.js stickers
+            else ('39414f',)
+        ),
+        'report': ('091425',),
     }[screen]
     frame = directory / 'frame.ppm'
     deadline_seconds = monotonic() + 600
@@ -37,7 +41,9 @@ def wait_for_frame(client: socket, directory: Path, screen: str) -> None:
         monitor_command(client, f'screendump {frame} -f ppm')
         pixels = frame.read_bytes()
         region = len(pixels) // (4 if screen == 'neothesia' else 2)
-        if pixels[-region:].count(bytes.fromhex(color)) > (100_000 if screen == 'report' else 500):
+        lower = pixels[-region:]
+        matches = sum(lower.count(bytes.fromhex(color)) for color in colors)
+        if matches > (100_000 if screen == 'report' else 500):
             sleep(5)  # let the guest finish painting the last rows
             return
         assert monotonic() < deadline_seconds, f'Never saw {screen}'
